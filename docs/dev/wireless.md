@@ -11,7 +11,8 @@ English | [简体中文](wireless.zh-CN.md)
 
 ROCK 4D: AIC8800D80 Wi-Fi and Bluetooth on USB. The driver is
 [aic8800usb](../../drivers/net/aic8800usb), not tried on the board; see
-[aic8800.md](aic8800.md).
+[aic8800.md](aic8800.md). Its WiFiCx mode (Windows' own Wi-Fi) is in
+[wificx.md](wificx.md).
 
 bcm4345bt runs the UART itself instead of a separate SerCx2 UART driver and
 hands the HCI link to the in-box BthMini; how is in its README. The original
