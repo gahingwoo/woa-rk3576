@@ -9,9 +9,9 @@ English | [简体中文](wireless.zh-CN.md)
 
 5 GHz on both boards does not join one home router on channel 36 (also under Linux); a phone hotspot on channel 149 works.
 
-ROCK 4D: AIC8800D80 Wi-Fi and Bluetooth on USB, no driver on `main`. A
-driver is on branch `aic8800-usb`, not tried on the board
-([wifi.md](wifi.md#other-boards-rock-4d-dragon-q6a-cm5-io)).
+ROCK 4D: AIC8800D80 Wi-Fi and Bluetooth on USB. The driver is
+[aic8800usb](../../drivers/net/aic8800usb), not tried on the board; see
+[aic8800.md](aic8800.md).
 
 bcm4345bt runs the UART itself instead of a separate SerCx2 UART driver and
 hands the HCI link to the in-box BthMini; how is in its README. The original

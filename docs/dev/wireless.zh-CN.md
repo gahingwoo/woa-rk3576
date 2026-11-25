@@ -9,7 +9,7 @@
 
 两块板的 5 GHz 都连不上某台用 36 信道的家用路由器（Linux 下也一样）；用 149 信道的手机热点可以。
 
-ROCK 4D：USB 上的 AIC8800D80 Wi-Fi 和蓝牙，`main` 上没有驱动。`aic8800-usb` 分支上有一个驱动，还没在板上试过（[wifi.md](wifi.md#other-boards-rock-4d-dragon-q6a-cm5-io)）。
+ROCK 4D：USB 上的 AIC8800D80 Wi-Fi 和蓝牙。驱动是 [aic8800usb](../../drivers/net/aic8800usb)，还没在板上试过；见 [aic8800.zh-CN.md](aic8800.zh-CN.md)。
 
 bcm4345bt 自己驱动 UART，不另外用 SerCx2 UART 驱动，并把 HCI 链路交给系统自带的 BthMini；具体做法见它的 README。最初的评估见 [history](../history/2026-11-21-wireless-assessment.md)。
 

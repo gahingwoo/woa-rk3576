@@ -37,6 +37,7 @@ Not from worproject. The vendor code is dual licensed; the option used is named:
 | `drivers/video/vdpu383/lib/vdpu383_av1.c`, register values, global record and buffer handling | ported from Rockchip MPP, mpp/hal/rkdec/av1d/hal_av1d_vdpu383.c and hal_av1d_com.c, and the derivations of mpp/codec/dec/av1 | Apache-2.0 OR MIT, used as MIT; the file is GPL-2.0-only (file header) |
 | `drivers/video/vdpu383/lib/vdpu383_av1_cdf.c`, the default CDF tables | Rockchip MPP, hal_av1d_com.c g_av1d_default_prob | Apache-2.0 OR MIT, used as MIT; the file is GPL-2.0-only (file header) |
 | `drivers/video/vdpu383/warmup.c`, warm-up data and sequence | Rockchip Electronics, vendor kernel mpp_hack_rk3576.c | GPL-2.0+ OR MIT, used as GPL-2.0; the file is GPL-2.0-only (file header) |
+| `drivers/net/aic8800usb`: protocol values, message layouts, download sequence | AICSemi, RivieraWaves (Linux driver in radxa-pkg/aic8800) | GPL-2; no code copied; the files are GPL-2.0-only (`LICENSING.md`) |
 
 Two entries have no explicit licence: `dwcsdhc` and `csaudiork3x`.
 
@@ -85,6 +86,12 @@ copies have no stated licence, and Raspberry Pi's build is under a Synaptics
 binary licence (object code only, for Synaptics chips). Its
 `install-firmware.ps1` downloads them on the board at pinned commits and
 checks their SHA-256; docs/dev/wifi.md has the details.
+
+`drivers/net/aic8800usb` needs AICSemi's AIC8800D80 firmware and ROM
+patches, which AICSemi publishes without a licence. They are not in this
+repository or in any package it builds; the driver's `install-firmware.ps1`
+downloads them on the board from radxa-pkg/aic8800 at a pinned commit and
+checks each SHA-256.
 
 ## Not imported
 
