@@ -29,6 +29,10 @@ has the untested build of `main`).
   `bcmwlwdi` (WDI) on Windows 10, `bcmwlwifi` (WiFiCx) on Windows 11 up to
   23H2.
 - TaishanPi 3M and CM5-IO: Bluetooth (`bcm4345bt`).
+- Optional (`/optional`): Wi-Fi on the ROCK 4D (AIC8800D80, untested):
+  `aic8800usb` (WiFiCx) on Windows 11 up to 23H2, `aic8800wdi` (WDI) on
+  Windows 10. It needs the firmware (`install-firmware.ps1`) and Stage 2
+  ([docs/dev/aic8800.md](../../docs/dev/aic8800.md)).
 
 Windows 10 (19041 to 19045) and Windows 11 get the drivers for their
 build: on Windows 10, Ethernet is `dwc_eqos10` (NetAdapterCx 2.0) instead of

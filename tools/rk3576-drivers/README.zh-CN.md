@@ -22,6 +22,9 @@ Maskrom Studio 按所选的板子安装它。从 [0.6.3 正式版](https://githu
 - TaishanPi 3M 和 CM5-IO：Wi-Fi，带下层过滤驱动 `bwlsdflt.sys`：Windows 10 上是 `bcmwlwdi`（WDI），
   Windows 11（到 23H2）上是 `bcmwlwifi`（WiFiCx）。
 - TaishanPi 3M 和 CM5-IO：蓝牙（`bcm4345bt`）。
+- 可选（`/optional`）：ROCK 4D 的 Wi-Fi（AIC8800D80，未测试）：Windows 11（到 23H2）用
+  `aic8800usb`（WiFiCx），Windows 10 用 `aic8800wdi`（WDI）。需要固件（`install-firmware.ps1`）和 Stage 2
+  （[docs/dev/aic8800.zh-CN.md](../../docs/dev/aic8800.zh-CN.md)）。
 
 Windows 10（19041 到 19045）和 Windows 11 各装适合自己版本号的驱动：Windows 10 上以太网用
 `dwc_eqos10`（NetAdapterCx 2.0），不用 `dwc_eqos`。目标 Windows 版本还没有构建的驱动，`install.cmd` 会逐个说明。

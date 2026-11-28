@@ -6,8 +6,8 @@
       msbuild aic8800usb.vcxproj /p:Configuration=Release /p:Platform=ARM64
   See ..\..\..\docs\BUILDING.md (ARM64 host builds this natively).
   The driver package (tools\rk3576-drivers, Windows 11) takes the loader and
-  the WiFiCx INF; aic8800usb.inf (Ethernet-style) is for aic-bringup.ps1:
-  driver-package: infs aic8800ldr.inf aic8800wifi.inf
+  the WiFiCx INF ($PackageOnly in build-woa.ps1); aic8800usb.inf
+  (Ethernet-style) is for aic-bringup.ps1.
 -->
 <Project DefaultTargets="Build" ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">

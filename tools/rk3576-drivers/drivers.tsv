@@ -15,7 +15,8 @@
 #             later), "N-" (build N and later, e.g. 26100- for a driver that
 #             needs 24H2) or "N-M". ":<dir>" after it says the row is the
 #             build of <dir> for those builds (dwc_eqos10 is dwc_eqos for
-#             Windows 10). Left out, every Windows. install.cmd and
+#             Windows 10; aic8800wdi is aic8800usb's WDI build).
+#             Left out, every Windows. install.cmd and
 #             install-online.ps1 install the rows that cover the target's
 #             build and name each driver that has no build for it.
 #   what      what it is, for the manifest and the lists
@@ -45,6 +46,8 @@ gt9271       tspi3m         -         woa    Touch screen (GT9271)
 bcm4345bt    tspi3m,cm5io   -         woa    Bluetooth (TaishanPi 3M BCM4345C5, CM5-IO BCM4362A2)
 bcmwlwdi     tspi3m,cm5io   -         woa    19041-21999  Wi-Fi for Windows 10 (BCM43456/BCM43752 SDIO, WDI)
 bcmwlwifi    tspi3m,cm5io   -         woa    22000-26099  Wi-Fi for Windows 11 up to 23H2 (BCM43456/BCM43752 SDIO, WiFiCx)
+aic8800usb   -              rock4d    woa    22000-26099  Wi-Fi for Windows 11 up to 23H2 (AIC8800D80 USB, WiFiCx; untested, needs install-firmware.ps1 and Stage 2)
+aic8800wdi   -              rock4d    woa    19041-21999  Wi-Fi for Windows 10 (AIC8800D80 USB, WDI; untested, needs install-firmware.ps1 and Stage 2)
 rk3xi2sbus   all            -         woa    Audio: SAI bus
 csaudiork3x  all            -         woa    Audio: HDMI and codec endpoints
 es8323       all            -         woa    Audio: ES8388 codec

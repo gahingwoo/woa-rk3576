@@ -81,6 +81,9 @@ $ProjectOf = @{
 }
 $PackageOnly = @{
     'bcmwlwifi' = @('bcmwlwifi.inf', 'bcmwlsdio.sys', 'bwlsdflt.sys')
+    # the loader and the WiFiCx INF; aic8800usb.inf (Ethernet-style, for
+    # aic-bringup.ps1) binds the same ID and stays out
+    'aic8800usb' = @('aic8800ldr.inf', 'aic8800wifi.inf', 'aic8800usb.sys')
 }
 
 # The symbols of each driver go to DIR\pdb\<dir>, outside the package, so a
