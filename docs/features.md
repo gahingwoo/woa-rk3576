@@ -46,14 +46,16 @@ points. The firmware declares the controller (`\_SB.I2C0.TCH0`,
 
 Details: [audio](dev/audio.md).
 
-## Bluetooth (TaishanPi 3M)
+## Bluetooth (TaishanPi 3M, CM5-IO)
 
-[bcm4345bt](../drivers/bluetooth/bcm4345bt): pairing and file transfer.
-No voice calls or headset microphones (SCO goes over a PCM link with no
-driver).
+[bcm4345bt](../drivers/bluetooth/bcm4345bt): pairing and file transfer on
+the TaishanPi 3M. On the CM5-IO (BCM4362A2) the radio starts on Windows 10
+and 11; pairing not tried. No voice calls or headset microphones (SCO goes
+over a PCM link with no driver).
 
-1. Fetch the patchram once with the driver's `install-firmware.ps1` (it
-   downloads it and checks its SHA-256; it cannot be shipped here).
+1. Fetch the patchram once with the driver's `install-firmware.ps1` (CM5-IO:
+   `-Chip 4362a2`; it downloads it and checks its SHA-256; it cannot be
+   shipped here).
 2. Install the bcm4345bt package ([drivers](drivers.md)).
 
 ## Video decoder

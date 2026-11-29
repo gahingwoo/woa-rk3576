@@ -35,11 +35,11 @@
 
 细节见[音频](dev/audio.zh-CN.md)。
 
-## 蓝牙（泰山派 3M）
+## 蓝牙（泰山派 3M、CM5-IO）
 
-[bcm4345bt](../drivers/bluetooth/bcm4345bt)：能配对、传文件。不能通话，耳机麦克风也不能用（SCO 走的 PCM 链路没有驱动）。
+[bcm4345bt](../drivers/bluetooth/bcm4345bt)：泰山派 3M 上能配对、传文件。CM5-IO（BCM4362A2）在 Windows 10 和 11 上射频能启动，没试过配对。不能通话，耳机麦克风也不能用（SCO 走的 PCM 链路没有驱动）。
 
-1. 用驱动附带的 `install-firmware.ps1` 下载一次 patchram（它会下载并校验 SHA-256；这个文件不能随本仓库分发）。
+1. 用驱动附带的 `install-firmware.ps1` 下载一次 patchram（CM5-IO 加 `-Chip 4362a2`；它会下载并校验 SHA-256；这个文件不能随本仓库分发）。
 2. 安装 bcm4345bt 驱动包（见[驱动](drivers.zh-CN.md)）。
 
 ## 视频解码器

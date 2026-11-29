@@ -28,7 +28,7 @@ has the untested build of `main`).
 - TaishanPi 3M and CM5-IO on Windows 10 only: Wi-Fi (`bcmwlwdi`, with its
   lower filter `bwlsdflt.sys`). Windows 11 gets no Wi-Fi driver from the
   package yet.
-- Optional (`/optional`): Bluetooth on the CM5-IO (untested).
+- TaishanPi 3M and CM5-IO: Bluetooth (`bcm4345bt`).
 
 Windows 10 (19041 to 19045) and Windows 11 get the drivers for their
 build: on Windows 10, Ethernet is `dwc_eqos10` (NetAdapterCx 2.0) instead of

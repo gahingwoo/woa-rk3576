@@ -42,7 +42,7 @@ rk806pwrkey  cm5io,rock4d   -         woa    Power button (RK806)
 rkled        all            -         woa    Board LEDs
 rkeeprom     rock4d         -         woa    HAT EEPROM (ROCK 4D)
 gt9271       tspi3m         -         woa    Touch screen (GT9271)
-bcm4345bt    tspi3m         cm5io     woa    Bluetooth (BCM4345C5; CM5-IO BCM4362A2 untested)
+bcm4345bt    tspi3m,cm5io   -         woa    Bluetooth (TaishanPi 3M BCM4345C5, CM5-IO BCM4362A2)
 bcmwlwdi     tspi3m,cm5io   -         woa    19041-21999  Wi-Fi for Windows 10 (BCM43456/BCM43752 SDIO, WDI)
 rk3xi2sbus   all            -         woa    Audio: SAI bus
 csaudiork3x  all            -         woa    Audio: HDMI and codec endpoints

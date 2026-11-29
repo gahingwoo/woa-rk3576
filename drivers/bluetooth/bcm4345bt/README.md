@@ -10,7 +10,7 @@ link to the in-box BthMini.
 | Board | Status |
 |---|---|
 | TaishanPi 3M (`RKCP4345`) | board-tested on Windows 11 23H2: pairing and file transfer; no voice (SCO), no idle power saving |
-| CM5-IO (`RKCP4362`) | CI only |
+| CM5-IO (`RKCP4362`) | board-tested on Windows 10 22H2 and Windows 11 23H2: the radio starts and the Bluetooth service runs; pairing not tried |
 
 ## What it binds
 

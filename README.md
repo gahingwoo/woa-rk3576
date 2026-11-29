@@ -49,7 +49,7 @@ The ROCK 4D runs Windows from its NVMe drive.
 | Touch (DSI screen) | gt9271 | CI only | board-tested | n/a | |
 | Headphone jack, microphone | rk3xi2sbus, csaudiork3x, es8323 | n/a | board-tested | board-tested | ROCK 4D: jack detect (rk3xsaradc) not tried |
 | HDMI audio | the same | CI only | board-tested | board-tested | with wddm-mali-g52 |
-| Bluetooth | bcm4345bt | CI only | board-tested | none | no voice |
+| Bluetooth | bcm4345bt | board-tested | board-tested | none | no voice. CM5-IO: radio up, pairing not tried |
 | Wi-Fi | none | none | none | none | [wireless](docs/dev/wireless.md) |
 | NPU | [woa-rk3576-npu](https://github.com/gahingwoo/woa-rk3576-npu) | none | board-tested | board-tested | |
 | Video decoder (VDPU383) | vdpu383 | CI only | board-tested | board-tested | test tool only, no players yet |
