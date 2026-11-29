@@ -18,6 +18,12 @@
 #    On Windows 10 the same task also removes stornvme.inf from the
 #    DriverDatabase entry for PCI\CC_010802 when rk3xnvme is in the list,
 #    so the NVMe controller takes rk3xnvme (see rk3xnvme's README).
+# 3a. Wi-Fi on Windows 10 (bcmwlwdi in the list): runs install-firmware.ps1
+#    -Chip 43456 (TaishanPi 3M) or 43752 (CM5-IO) in a native PowerShell.
+#    The firmware is not redistributable, so it is not in the package: the
+#    script downloads it from pinned commits, checks its SHA-256 and keeps
+#    files already in place. Without a network it says how to run it later;
+#    the drivers are staged anyway.
 # 4. Sets up the follow-up check: %ProgramData%\RK3576\drivers gets
 #    expected.json (each marked device and the package DriverVer it should
 #    be on after the restart), verify-bound.ps1 and mark-reinstall.ps1, and
@@ -68,6 +74,11 @@ $NeverMark = @{
 # inbox driver outranks a test-signed one whatever the ID (rk3xnvme README).
 $UnmapOnWin10 = @{
     'rk3xnvme' = 'PCI\CC_010802 stornvme.inf'
+}
+# Wi-Fi drivers that need firmware this package cannot carry: the chip
+# install-firmware.ps1 fetches the files for, per board.
+$WifiFirmware = @{
+    'bcmwlwdi' = @{ 'tspi3m' = '43456'; 'cm5io' = '43752' }
 }
 $MarkOnlyIfNoDriver = @{
     'dwc_eqos' = 'network adapter with a driver: staged only, so a remote session keeps its connection'
@@ -283,6 +294,37 @@ foreach ($d in $dirs) {
             }
             Say "    $($dev.Id) [$now]: $what"
         }
+    }
+}
+
+# The Wi-Fi firmware, before the restart that starts the driver.
+$firmware = @()
+foreach ($d in $dirs) {
+    if ($WifiFirmware.ContainsKey($d) -and $WifiFirmware[$d].ContainsKey($Board)) { $firmware += "$d $($WifiFirmware[$d][$Board])" }
+}
+foreach ($fw in $firmware) {
+    $d, $chip = $fw -split ' '
+    $fwScript = Join-Path $here 'install-firmware.ps1'
+    $later = "powershell -ExecutionPolicy Bypass -File `"$fwScript`" -Chip $chip"
+    if ($Plan) { Say "${d}: would run install-firmware.ps1 -Chip $chip (Wi-Fi firmware, downloaded: not in the package)."; continue }
+    if (-not (Test-Path -LiteralPath $fwScript)) { Say "${d}: no install-firmware.ps1 in the package; Wi-Fi will not start without its firmware."; $failed++; continue }
+    # A native PowerShell: an x86 one (Windows 10 on Arm may start that)
+    # sees System32 redirected, and the driver reads System32\drivers\brcm.
+    $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    if (-not [Environment]::Is64BitProcess) {
+        $n = Join-Path $env:SystemRoot 'Sysnative\WindowsPowerShell\v1.0\powershell.exe'
+        if (Test-Path -LiteralPath $n) { $ps = $n }
+    }
+    Say "${d}: install-firmware.ps1 -Chip $chip (Wi-Fi firmware)..."
+    # 2>&1 under 'Stop' turns the child's first stderr line into a
+    # terminating error in Windows PowerShell 5.1.
+    $ErrorActionPreference = 'Continue'
+    $o = & $ps -NoProfile -ExecutionPolicy Bypass -File $fwScript -Chip $chip 2>&1
+    $rc = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    $o | ForEach-Object { Say "    $_" }
+    if ($rc -ne 0) {
+        Say "${d}: the Wi-Fi firmware is not installed (exit $rc). The driver is staged; Wi-Fi starts once the firmware is in place: with a network, run $later and restart."
     }
 }
 

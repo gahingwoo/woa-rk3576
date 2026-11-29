@@ -20,6 +20,14 @@ rem build are installed: a Windows 10 build of a driver (dwc_eqos10) on
 rem Windows 10, its Windows 11 build (dwc_eqos) from 22000. boards\skipped.txt
 rem names what has no build for the target yet, and this says so.
 rem
+rem Wi-Fi on Windows 10 (bcmwlwdi in the selection, TaishanPi 3M and CM5-IO)
+rem needs Broadcom firmware this package cannot carry: install-firmware.ps1
+rem downloads it (pinned, SHA-256 checked) into the target's
+rem System32\drivers\brcm, -Chip 43456 or 43752. /online runs it from
+rem install-online.ps1; offline it runs here when PowerShell and a network
+rem are there (not in a plain WinPE), and otherwise says to run it after the
+rem first boot. Either way the drivers are installed.
+rem
 rem <board> is tspi3m, cm5io or rock4d. boards\<board>.txt lists the driver
 rem folders installed by default, boards\<board>-optional.txt the ones added
 rem with /optional (untested on that board). manifest.json says what each is.
@@ -79,12 +87,43 @@ rem rk3xnvme in the selection (Windows 10): win10-nvme.cmd keeps stornvme off
 rem the NVMe controller, where it faults (bugcheck 0x7E).
 set NV=
 for %%L in (%LISTS%) do findstr /x /i "rk3xnvme" %%L >nul 2>&1 && set NV=1
+rem bcmwlwdi in the selection: its firmware (see the top).
+set WIFI=
+for %%L in (%LISTS%) do findstr /x /i "bcmwlwdi" %%L >nul 2>&1 && set WIFI=1
 if exist "%SEL%" del "%SEL%" >nul 2>&1
 if not "%E%"=="0" exit /b 1
 if defined NV (
   call "%HERE%win10-nvme.cmd" %T%\ || exit /b 1
 )
+if defined WIFI call :wifi_firmware
 echo RK3576 drivers %VER% added to %T%\.
+exit /b 0
+
+:wifi_firmware
+set CHIP=
+if /i "%B%"=="tspi3m" set CHIP=43456
+if /i "%B%"=="cm5io" set CHIP=43752
+if "%CHIP%"=="" exit /b 0
+set FWLATER=after the first boot, from an administrator prompt with a network: powershell -ExecutionPolicy Bypass -File install-firmware.ps1 -Chip %CHIP% ^(then restart^)
+call :native_ps
+if not defined PS (
+  echo Wi-Fi firmware not installed: no PowerShell here. Run it !FWLATER!.
+  exit /b 0
+)
+echo Wi-Fi firmware ^(BCM%CHIP%^) into %T%\Windows\System32\drivers\brcm.
+"%PS%" -NoProfile -ExecutionPolicy Bypass -File "%HERE%install-firmware.ps1" -Chip %CHIP% -WindowsDir "%T%\Windows"
+if errorlevel 1 echo Wi-Fi firmware not installed. Run it !FWLATER!.
+exit /b 0
+
+:native_ps
+rem PS = a native Windows PowerShell: from a 32-bit cmd (Windows 10 on Arm
+rem may start an x86 one) System32 is redirected, Sysnative is the real one.
+set PS=
+if exist "%SystemRoot%\Sysnative\WindowsPowerShell\v1.0\powershell.exe" (
+  set "PS=%SystemRoot%\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+) else if exist "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" (
+  set "PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+)
 exit /b 0
 
 :lists
@@ -129,7 +168,9 @@ net session >nul 2>&1 || (
 )
 set OPT=
 if /i "%~3"=="/optional" set OPT=-Optional
-powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%install-online.ps1" -Board %B% %OPT%
+call :native_ps
+if not defined PS set PS=powershell
+"%PS%" -NoProfile -ExecutionPolicy Bypass -File "%HERE%install-online.ps1" -Board %B% %OPT%
 exit /b %errorlevel%
 
 :usage

@@ -18,6 +18,13 @@
 #                    NVRAM is for the Pi 400's RF layout and is not used.
 #   -Dir PATH        use brcmfmac<chip>-sdio.bin/.txt/.clm_blob you already
 #                    have (not hash-checked here; the driver checks their form)
+#   -WindowsDir W:\Windows
+#                    put them into a Windows that is not running (install.cmd
+#                    W:\ <board>) instead of this one
+#
+# Files already in place with the pinned SHA-256 are kept, nothing is
+# downloaded for them: a second run (install.cmd, Maskrom Studio's first
+# boot) is quick and works offline. It exits 0 when all three are in place.
 #
 #   -Chip 43752      the CM5-IO's files, all three from armbian/firmware at
 #                    the same commit: AMPAK's AP6275S (BCM43752 rev 2) build,
@@ -38,10 +45,13 @@
 param(
     [ValidateSet('armbian', 'rpi')] [string] $Source = 'armbian',
     [ValidateSet('43456', '43752')] [string] $Chip = '43456',
-    [string] $Dir = ''
+    [string] $Dir = '',
+    [string] $WindowsDir = ''
 )
 
 $ErrorActionPreference = 'Stop'
+# Windows PowerShell 5.1 draws a progress bar per chunk: much slower downloads.
+$ProgressPreference = 'SilentlyContinue'
 
 $armbian = 'https://raw.githubusercontent.com/armbian/firmware/db8cc456dad5ad511b04f8a5130acda392cad20b/brcm'
 $rpi = 'https://raw.githubusercontent.com/RPi-Distro/firmware-nonfree/b1833f18a816cf8fd73ca86e27f9eecea11bf991/debian/added-firmware/brcm'
@@ -85,7 +95,11 @@ if ($Chip -eq '43752') {
 # ARM64 driver never looks (bcmwlwdi on the CM5-IO, 2026-11-29: open failed
 # 0xC000003A). Sysnative is the real System32 for a 32-bit process.
 $sys32 = Join-Path $env:SystemRoot 'System32'
-if (-not [Environment]::Is64BitProcess) {
+if ($WindowsDir -ne '') {
+    # Another Windows: no redirection applies to its System32.
+    $sys32 = Join-Path $WindowsDir 'System32'
+    if (-not (Test-Path -LiteralPath (Join-Path $sys32 'config\SYSTEM'))) { throw "no Windows at $WindowsDir" }
+} elseif (-not [Environment]::Is64BitProcess) {
     $native = Join-Path $env:SystemRoot 'Sysnative'
     if (Test-Path -LiteralPath $native) { $sys32 = $native }
 }
@@ -100,8 +114,22 @@ if ($Dir -ne '') {
         Write-Host "Installed $n from $Dir"
     }
 } else {
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $need = @()
     foreach ($f in $files[$set]) {
+        $have = Join-Path $destDir $f.Name
+        if ((Test-Path -LiteralPath $have) -and (Get-Item -LiteralPath $have).Length -eq $f.Size -and
+            (Get-FileHash -Algorithm SHA256 -LiteralPath $have).Hash -eq $f.Sha256) {
+            Write-Host "$($f.Name) is already in place (SHA-256 ok)"
+        } else {
+            $need += $f
+        }
+    }
+    if (-not $need) {
+        Write-Host "The BCM$Chip Wi-Fi firmware is installed in $destDir."
+        exit 0
+    }
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    foreach ($f in $need) {
         $tmp = Join-Path $env:TEMP "$($f.Name).download"
         Write-Host "Downloading $($f.Url)"
         Invoke-WebRequest -UseBasicParsing -Uri $f.Url -OutFile $tmp

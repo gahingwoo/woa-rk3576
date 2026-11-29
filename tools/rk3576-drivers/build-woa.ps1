@@ -51,7 +51,17 @@ New-Item -ItemType Directory -Force -Path $stage | Out-Null
 function Copy-Package([string]$from, [string]$to) {
     New-Item -ItemType Directory -Force -Path $to | Out-Null
     Get-ChildItem $from -Recurse -File -Include *.sys, *.inf, *.cat |
+        Where-Object { $_.FullName -notmatch '\\obj\\' } |
         Copy-Item -Destination $to -Force
+}
+
+# Projects whose output is not <project dir>\ARM64\Release: bcmwlwdi shares
+# its directory with bcmwlsdio (the WiFiCx build, not in the package) and
+# builds into ARM64\Release\wdi; its package folder there also has
+# bwlsdflt.sys, the lower filter bcmwlwdi.inf installs (as ci.yml's
+# wifi-win10-package job).
+$ProjectOut = @{
+    'bcmwlwdi' = 'ARM64\Release\wdi'
 }
 
 # The symbols of each driver go to DIR\pdb\<dir>, outside the package, so a
@@ -95,7 +105,8 @@ foreach ($d in $dirs) {
         msbuild $proj[0].FullName /p:Configuration=Release /p:Platform=ARM64 `
                 /p:WindowsTargetPlatformVersion=$Wdk /p:SignMode=Off /m /nologo /v:minimal
         if ($LASTEXITCODE -ne 0) { throw "msbuild failed for $d" }
-        Copy-Package (Join-Path $proj[0].DirectoryName 'ARM64\Release') $dst
+        $sub = if ($ProjectOut.ContainsKey($d)) { $ProjectOut[$d] } else { 'ARM64\Release' }
+        Copy-Package (Join-Path $proj[0].DirectoryName $sub) $dst
         Copy-Pdb $d @($proj[0].DirectoryName)
         continue
     }

@@ -25,6 +25,8 @@ TABLE = os.path.join(HERE, 'drivers.tsv')
 NULLS = ('malivop', 'rk3576-null')
 # Every board needs these; the 2026-11-26 ROCK 4D run had no audio because a
 # fallback dropped it silently.
+WIFI_INF = os.path.join(HERE, '..', '..', 'drivers', 'net', 'bcmwlsdio', 'bcmwlwdi.inf')
+FIRMWARE = os.path.join(HERE, '..', '..', 'drivers', 'net', 'bcmwlsdio', 'install-firmware.ps1')
 EVERY_BOARD = ('dwcsdhc', 'dwcmshc', 'dwc_eqos', 'maliwddm', 'vdpu383',
                'rk3xi2sbus', 'csaudiork3x', 'es8323', 'rk3576-null')
 
@@ -44,7 +46,7 @@ def touch(path, data=b'x'):
         f.write(data)
 
 
-def make_inputs(top, skip_sys=None, skip_gpu_file=None):
+def make_inputs(top, skip_sys=None, skip_gpu_file=None, skip_filter=False):
     woa = os.path.join(top, 'woa')
     gpu = os.path.join(top, 'gpu')
     for d, _, _, frm, _ in table_rows():
@@ -55,6 +57,13 @@ def make_inputs(top, skip_sys=None, skip_gpu_file=None):
             touch(os.path.join(p, d + '.pdb'))  # must stay out
             if d not in NULLS and d != skip_sys:
                 touch(os.path.join(p, d + '.sys'))
+    # bcmwlwdi as build-woa.ps1 leaves it: the real INF (KMDF 1.31, lists
+    # bwlsdflt.sys) and the lower filter next to the miniport.
+    p = os.path.join(woa, 'woa-drivers', 'bcmwlwdi')
+    with open(WIFI_INF, 'rb') as f:
+        touch(os.path.join(p, 'bcmwlwdi.inf'), f.read())
+    if not skip_filter:
+        touch(os.path.join(p, 'bwlsdflt.sys'))
     touch(os.path.join(woa, 'woa-drivers', 'signer.cer'))
     for n in ('maliwddm.cat', 'maliwddm.sys', 'maliumd.dll', 'malivk.json',
               'malivop.inf', 'malivop.cat'):
@@ -79,6 +88,7 @@ def run(top, woa, gpu, npu, table=TABLE):
            '--script', os.path.join(HERE, 'mark-reinstall.ps1'),
            '--script', os.path.join(HERE, 'verify-bound.ps1'),
            '--script', os.path.join(HERE, 'win10-nvme.cmd'),
+           '--script', FIRMWARE,
            '--readme', os.path.join(HERE, 'README.md'),
            '--woa', woa, '--gpu', gpu, '--npu', npu,
            '--version', 'ci-test', '--source', 'package=test', '--out', out]
@@ -101,7 +111,7 @@ class Assemble(unittest.TestCase):
                     self.assertEqual(want, got, b + osk)
                     for d in EVERY_BOARD:
                         self.assertIn(eth if d == 'dwc_eqos' else d, got, f'{b}{osk} has no {d}')
-            for f in ('install.cmd', 'install-online.ps1', 'mark-reinstall.ps1', 'verify-bound.ps1', 'win10-nvme.cmd', 'VERSION.txt', 'SHA256SUMS.txt'):
+            for f in ('install.cmd', 'install-online.ps1', 'mark-reinstall.ps1', 'verify-bound.ps1', 'win10-nvme.cmd', 'install-firmware.ps1', 'VERSION.txt', 'SHA256SUMS.txt'):
                 self.assertTrue(os.path.isfile(os.path.join(root, f)), f)
             self.assertTrue(os.path.isfile(os.path.join(root, 'drivers', 'rk3576-null', 'rk3576-null.inf')))
             self.assertFalse(os.path.exists(os.path.join(root, 'drivers', 'rk3576-null', 'rk3576-null.pdb')))
@@ -136,8 +146,8 @@ class Assemble(unittest.TestCase):
 
     def test_win10_lists(self):
         # The real table: Windows 10 takes dwc_eqos10 for dwc_eqos and adds
-        # rk3xnvme (CM5-IO, ROCK 4D); nothing else differs and nothing is
-        # skipped on either.
+        # rk3xnvme (CM5-IO, ROCK 4D) and bcmwlwdi (TaishanPi 3M, CM5-IO);
+        # nothing else differs and nothing is skipped on either.
         with tempfile.TemporaryDirectory() as top:
             r, out = run(top, *make_inputs(top))
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -149,8 +159,11 @@ class Assemble(unittest.TestCase):
                     self.assertNotIn('rk3xnvme', w11, b + kind)
                     nvme = kind == '' and b in ('cm5io', 'rock4d')
                     self.assertEqual('rk3xnvme' in w10, nvme, b + kind)
+                    self.assertNotIn('bcmwlwdi', w11, b + kind)
+                    wifi = kind == '' and b in ('tspi3m', 'cm5io')
+                    self.assertEqual('bcmwlwdi' in w10, wifi, b + kind)
                     self.assertEqual([d for d in w11 if d != 'dwc_eqos'],
-                                     [d for d in w10 if d not in ('dwc_eqos10', 'rk3xnvme')], b + kind)
+                                     [d for d in w10 if d not in ('dwc_eqos10', 'rk3xnvme', 'bcmwlwdi')], b + kind)
                     if not kind:
                         self.assertIn('dwc_eqos', w11)
                         self.assertNotIn('dwc_eqos10', w11)
@@ -162,6 +175,8 @@ class Assemble(unittest.TestCase):
                 self.assertIn(['dwcsdhc', '0', '99999'], by)
                 if b in ('cm5io', 'rock4d'):
                     self.assertIn(['rk3xnvme', '19041', '21999'], by)
+                if b in ('tspi3m', 'cm5io'):
+                    self.assertIn(['bcmwlwdi', '19041', '21999'], by)
             self.assertEqual(lines(os.path.join(bd, 'win10-skipped.txt')), [])
             self.assertEqual(lines(os.path.join(bd, 'skipped.txt')), [])
 
@@ -225,6 +240,25 @@ class Assemble(unittest.TestCase):
             woa, gpu, npu = make_inputs(top)
             r, _ = run(top, woa, gpu, npu, table)
             self.assertNotEqual(r.returncode, 0)
+
+    def test_wifi_package(self):
+        # bcmwlwdi: its lower filter is packed, the INF's KMDF 1.31 passes
+        # the Windows 10 check, and the folder has nothing else.
+        with tempfile.TemporaryDirectory() as top:
+            r, out = run(top, *make_inputs(top))
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            got = sorted(os.listdir(os.path.join(out, 'rk3576-drivers', 'drivers', 'bcmwlwdi')))
+            self.assertEqual(got, ['bcmwlwdi.cat', 'bcmwlwdi.inf', 'bcmwlwdi.sys', 'bwlsdflt.sys'])
+            with open(os.path.join(out, 'rk3576-drivers', 'manifest.json')) as f:
+                m = {d['dir']: d for d in json.load(f)['drivers']}
+            self.assertEqual(m['bcmwlwdi']['builds'], [19041, 21999])
+            self.assertEqual(m['bcmwlwdi']['default'], ['tspi3m', 'cm5io'])
+
+    def test_wifi_without_filter_fails(self):
+        with tempfile.TemporaryDirectory() as top:
+            r, _ = run(top, *make_inputs(top, skip_filter=True))
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn('bcmwlwdi: bcmwlwdi.inf lists bwlsdflt.sys', r.stdout)
 
     def test_missing_sys_fails(self):
         with tempfile.TemporaryDirectory() as top:

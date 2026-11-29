@@ -11,7 +11,14 @@ CM5-IO (BCM43752, Windows 10 19045) it scans and connects to WPA2-PSK on
 reboot and after disable/enable). 5 GHz joins fail with no ACK from the AP,
 also under Linux brcmfmac on the same board: not this driver. Windows 10
 does not join Wi-Fi on its own while Ethernet is up (WcmSvc
-fMinimizeConnections, default 1). Not run on the TaishanPi 3M yet.
+fMinimizeConnections, default 1).
+
+On the TaishanPi 3M (BCM43456, Windows 10 19045, CI build 0186c1f) it
+connects on 2.4 GHz (channel 10, 65 Mbit/s link) and on 5 GHz (channel 36,
+390 Mbit/s link): DHCP, 64 MiB in 29 s (2.4 GHz) and 17 s (5 GHz), 600 pings
+with no loss, reconnects after disable/enable and after a reboot.
+Bluetooth (bcm4345bt) keeps working. Function 2 and 3 of the card stay
+unknown devices (code 28): nothing binds them, on Windows 11 neither.
 
 The firmware must get the HT clock request within a few ms of the CPU
 release: with a 50 ms pause the BCM43752 resets (every SDIO register reads
@@ -69,6 +76,11 @@ statistics (`WDI_GET_STATISTICS` answers not supported), AIC8800 on Windows
    into pool memory before use.
 
 ## Install (Windows 10, test signing on)
+
+The driver package (`rk3576-drivers-arm64.zip`) installs `bcmwlwdi` by
+default on the TaishanPi 3M and the CM5-IO under Windows 10, and
+`install.cmd` runs `install-firmware.ps1` with the right `-Chip` (see the
+package README). By hand, from the `wifi-win10-signed-arm64` artifact:
 
 ```
 certutil -addstore Root signer.cer
