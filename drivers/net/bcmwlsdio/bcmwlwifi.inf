@@ -12,10 +12,11 @@
 ; up without a hand-set value; a lower Stage set by hand for a test lasts
 ; until the next driver install.
 ;
-; Target: Windows 11 on ARM64 up to 23H2 (models from build 22000; run on
-; 22621/22631, which have WiFiCx 1.0, NetAdapterCx 2.1, KMDF 1.33). Windows 10 takes bcmwlwdi.inf; this
-; binary binds WiFiCx and cannot load there. The firmware files are not
-; part of this package; see README.md and install-firmware.ps1.
+; Target: Windows 11 on ARM64 up to 23H2 (models from build 22000; aimed
+; at 22621/22631, which have WiFiCx 1.0, NetAdapterCx 2.1, KMDF 1.33).
+; Windows 10 takes bcmwlwdi.inf; this binary binds WiFiCx and cannot load
+; there. The firmware files are not part of this package; see README.md
+; and install-firmware.ps1.
 ;
 ; Copyright (c) 2026 Ga Hing Woo <gahing@gahingwoo.com>
 ; SPDX-License-Identifier: GPL-2.0-only
