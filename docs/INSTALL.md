@@ -41,7 +41,7 @@ boot. So the image is applied with DISM from this repository's WinPE.
   image". How: [edk2-rk3576 flashing](https://edk2.gahingwoo.com/flash.html).
 - The WinPE image from this repository's
   [latest release](https://github.com/gahingwoo/woa-rk3576/releases/latest)
-  (0.5.0), and a USB stick large enough for it and `install.wim`.
+  (0.6.0), and a USB stick large enough for it and `install.wim`.
 - `install.wim` or `install.esd` from a Windows 11 23H2 ARM64 ISO.
 - A USB keyboard. On the TaishanPi 3M, an HDMI monitor or LCKFB's DSI screen.
 
@@ -49,7 +49,7 @@ Do not use older parts: firmware before 0.3.0 (TaishanPi 3M) or 0.4.0
 (CM5-IO) and the 0.1.0 drivers ran the eMMC at 148.5 MHz and could corrupt
 files silently.
 
-Use edk2-rk3576 [0.5.0](https://github.com/gahingwoo/edk2-rk3576/releases/tag/0.5.0) or later. Older releases cannot start Windows on the
+Use edk2-rk3576 [0.6.0](https://github.com/gahingwoo/edk2-rk3576/releases/tag/0.6.0); 0.5.0 is the oldest that works. Older releases cannot start Windows on the
 ROCK 4D, and lack touch, Bluetooth, audio and USB-C on the TaishanPi 3M.
 
 The finished layout: firmware in eMMC partition 1 (untouched), Windows on the
