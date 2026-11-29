@@ -75,6 +75,7 @@
 
 ## 不支持
 
-- 所有板子的 Wi-Fi（见[无线](dev/wireless.zh-CN.md)），以及 ROCK 4D 的蓝牙。
+- 所有板子在 Windows 11 下的 Wi-Fi（见[无线](dev/wireless.zh-CN.md)），以及 ROCK 4D 的蓝牙。
+  Windows 10 下泰山派 3M 和 CM5-IO 可从驱动包获得 Wi-Fi（见 [Windows 10 上的 Wi-Fi](dev/wifi-win10.md)）。
 - 泰山派 3M 上 EC20 模块的移动数据：这个固件从不回应 MBIM，RNDIS 模式不转发数据。在有移远的新固件之前，模块保持 QMI 模式（见 [EC20](dev/ec20.zh-CN.md)）。
 - 泰山派 3M 上有效的 RTC 时间（见[故障排查](troubleshooting.zh-CN.md#每次启动后时间都不对)）。

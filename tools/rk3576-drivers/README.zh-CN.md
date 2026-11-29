@@ -19,6 +19,8 @@ Maskrom Studio 按所选的板子安装它。从 [0.5.0 正式版](https://githu
   装到 Windows 10 时还会从 `PCI\CC_010802` 的 DriverDatabase 条目中删去 `stornvme.inf`
   （离线用 `win10-nvme.cmd W:\`，在线由 SYSTEM 任务完成），见[它的 README](../../drivers/storage/rk3xnvme/README.md)。
   自己调用 DISM 而不用 `install.cmd` 的工具，要在 DISM 之后运行 `win10-nvme.cmd W:\`。
+- 仅 Windows 10 上的泰山派 3M 和 CM5-IO：Wi-Fi（`bcmwlwdi`，带下层过滤驱动 `bwlsdflt.sys`）。
+  Windows 11 暂时不从驱动包获得 Wi-Fi 驱动。
 - 可选（`/optional`）：CM5-IO 的蓝牙（未测试）。
 
 Windows 10（19041 到 19045）和 Windows 11 各装适合自己版本号的驱动：Windows 10 上以太网用
@@ -52,6 +54,17 @@ Windows 10（19041 到 19045）和 Windows 11 各装适合自己版本号的驱�
     install.cmd W:\ cm5io
 
 板子写 `tspi3m`、`cm5io` 或 `rock4d`。
+
+## Wi-Fi 固件（Windows 10）
+
+Broadcom 固件不允许再分发，所以不在驱动包里。`install-firmware.ps1` 从固定的提交下载它，校验 SHA-256，
+写到 `System32\drivers\brcm`；已经在位的文件保持不动。`install.cmd` 安装 `bcmwlwdi` 时会运行它：
+在线安装总会运行，离线安装要有 PowerShell 和网络（普通 WinPE 两样都没有）。否则在第一次启动后用管理员身份运行，然后重启：
+
+    powershell -ExecutionPolicy Bypass -File install-firmware.ps1 -Chip 43456   （泰山派 3M）
+    powershell -ExecutionPolicy Bypass -File install-firmware.ps1 -Chip 43752   （CM5-IO）
+
+在 Windows 10 on Arm 上请用原生（ARM64）PowerShell 运行，或让脚本自己找 `Sysnative`；x86 的 PowerShell 会写到 `SysWOW64`。
 
 ## Windows 10 上板检查（ROCK 4D）
 

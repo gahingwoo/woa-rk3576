@@ -148,6 +148,7 @@ jobs:
             --script tools/rk3576-drivers/mark-reinstall.ps1 \
             --script tools/rk3576-drivers/verify-bound.ps1 \
             --script tools/rk3576-drivers/win10-nvme.cmd \
+            --script drivers/net/bcmwlsdio/install-firmware.ps1 \
             --readme tools/rk3576-drivers/README.md \
             --readme tools/rk3576-drivers/README.zh-CN.md \
             --woa in/woa --gpu "$gpuin" --npu in/npu/rknpu-windows-arm64.zip \
@@ -185,8 +186,16 @@ jobs:
                                'csaudiork3x', 'es8323', 'rk3576-null'):
                       assert core in want, (b, osk, core)
                   assert ('dwc_eqos10' if osk else 'dwc_eqos') in want, (b, osk)
+                  # Wi-Fi on Windows 10 only (bcmwlwdi, WDI), TaishanPi 3M and CM5-IO
+                  wifi = bool(osk) and b in ('tspi3m', 'cm5io')
+                  assert ('bcmwlwdi' in want) == wifi, (b, osk, 'bcmwlwdi')
               by = [l.split('\t')[0] for l in open(f'boards/{b}-builds.txt') if l.strip()]
               assert by == [d['dir'] for d in m['drivers'] if b in d['default']], (b, by)
+          # bcmwlwdi.inf installs bwlsdflt.sys below NDIS: both signed in the
+          # folder, nothing of the WiFiCx build (bcmwlsdio) next to them.
+          got = sorted(os.listdir('drivers/bcmwlwdi'))
+          assert got == ['bcmwlwdi.cat', 'bcmwlwdi.inf', 'bcmwlwdi.sys', 'bwlsdflt.sys'], got
+          assert os.path.isfile('install-firmware.ps1')
           print('manifest and board lists agree')
           PY
 
@@ -215,7 +224,7 @@ jobs:
         shell: powershell
         run: |
           Expand-Archive pkg\rk3576-drivers-arm64.zip -DestinationPath pkg
-          foreach ($f in 'install-online.ps1', 'mark-reinstall.ps1', 'verify-bound.ps1') {
+          foreach ($f in 'install-online.ps1', 'mark-reinstall.ps1', 'verify-bound.ps1', 'install-firmware.ps1') {
             $tok = $null; $err = $null
             [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path "pkg\rk3576-drivers\$f"), [ref]$tok, [ref]$err)
             if ($err) { $err | Out-Host; throw "$f does not parse" }
@@ -261,8 +270,46 @@ jobs:
             $unmap = [bool]($o | Where-Object { $_ -like 'Would remove stornvme.inf from the DriverDatabase entry for PCI\CC_010802*' })
             if ($stage -ne $case[1] -or $unmap -ne $case[1]) { $o | Out-Host; throw "build $($case[0]): rk3xnvme staged $stage, stornvme.inf removal $unmap, want $($case[1])" }
           }
+          # Wi-Fi: bcmwlwdi and its firmware step on Windows 10 for the
+          # TaishanPi 3M (BCM43456) and the CM5-IO (BCM43752), nothing on
+          # Windows 11 or the ROCK 4D.
+          foreach ($case in @(@('tspi3m', 19045, '43456'), @('cm5io', 19045, '43752'), @('cm5io', 22631, ''), @('rock4d', 19045, ''))) {
+            $o = & powershell -NoProfile -ExecutionPolicy Bypass -File pkg\rk3576-drivers\install-online.ps1 -Board $case[0] -Plan -Build $case[1]
+            if ($LASTEXITCODE -ne 0) { $o | Out-Host; throw "$($case[0]) plan for $($case[1]): exit $LASTEXITCODE" }
+            $stage = $o | Where-Object { $_ -like 'bcmwlwdi: would stage *' } | Select-Object -First 1
+            $fw = $o | Where-Object { $_ -like 'bcmwlwdi: would run install-firmware.ps1 *' } | Select-Object -First 1
+            if ($case[2]) {
+              if (-not $stage -or $stage -notlike '*SD\VID_02D0&PID_A9BF&FN_1*' -or $stage -like '*no DriverVer*') { $o | Out-Host; throw "$($case[0]) $($case[1]): bcmwlwdi plan: $stage" }
+              if ($fw -notlike "*-Chip $($case[2]) *") { $o | Out-Host; throw "$($case[0]) $($case[1]): firmware step: $fw" }
+            } elseif ($stage -or $fw) { $o | Out-Host; throw "$($case[0]) $($case[1]): bcmwlwdi planned" }
+          }
           $o = & powershell -NoProfile -ExecutionPolicy Bypass -File pkg\rk3576-drivers\install-online.ps1 -Board nosuch -Plan
           if ($LASTEXITCODE -ne 2) { throw "an unknown board should exit 2, got $LASTEXITCODE" }
+          $global:LASTEXITCODE = 0
+      - name: Wi-Fi firmware script, twice into a stand-in Windows (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          # The first run downloads and checks the pinned files, the second
+          # keeps them and downloads nothing (install.cmd, then Maskrom
+          # Studio's first boot, may both run it).
+          $win = Join-Path $env:RUNNER_TEMP 'fakewin\Windows'
+          New-Item -ItemType Directory -Force -Path "$win\System32\config" | Out-Null
+          Set-Content "$win\System32\config\SYSTEM" 'x'
+          foreach ($chip in '43456', '43752') {
+            foreach ($pass in 1, 2) {
+              $o = & powershell -NoProfile -ExecutionPolicy Bypass -File pkg\rk3576-drivers\install-firmware.ps1 -Chip $chip -WindowsDir $win
+              $rc = $LASTEXITCODE
+              $o | Out-Host
+              if ($rc -ne 0) { throw "BCM$chip pass ${pass}: exit $rc" }
+              $dl = @($o | Where-Object { $_ -like 'Downloading *' }).Count
+              $kept = @($o | Where-Object { $_ -like '* is already in place (SHA-256 ok)' }).Count
+              if ($pass -eq 1 -and $dl -ne 3) { throw "BCM$chip pass 1: $dl downloads, want 3" }
+              if ($pass -eq 2 -and ($dl -ne 0 -or $kept -ne 3)) { throw "BCM$chip pass 2: $dl downloads, $kept kept, want 0 and 3" }
+            }
+            foreach ($ext in 'bin', 'clm_blob', 'txt') {
+              if (-not (Test-Path "$win\System32\drivers\brcm\brcmfmac$chip-sdio.$ext")) { throw "no brcmfmac$chip-sdio.$ext" }
+            }
+          }
           $global:LASTEXITCODE = 0
       - name: Follow-up check against the real INFs (Windows PowerShell 5.1)
         shell: powershell

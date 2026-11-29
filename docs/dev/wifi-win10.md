@@ -77,6 +77,11 @@ statistics (`WDI_GET_STATISTICS` answers not supported), AIC8800 on Windows
 
 ## Install (Windows 10, test signing on)
 
+The driver package (`rk3576-drivers-arm64.zip`) installs `bcmwlwdi` by
+default on the TaishanPi 3M and the CM5-IO under Windows 10, and
+`install.cmd` runs `install-firmware.ps1` with the right `-Chip` (see the
+package README). By hand, from the `wifi-win10-signed-arm64` artifact:
+
 ```
 certutil -addstore Root signer.cer
 certutil -addstore TrustedPublisher signer.cer
