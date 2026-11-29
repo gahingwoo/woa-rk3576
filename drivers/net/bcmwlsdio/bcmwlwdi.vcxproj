@@ -112,8 +112,17 @@
     <Inf Include="bcmwlwdi.inf" />
   </ItemGroup>
 
+  <!-- The WDM lower filter the INF installs below NDIS's FDO (bwlsdflt\bwlsdflt.c). -->
+  <ItemGroup>
+    <ProjectReference Include="bwlsdflt\bwlsdflt.vcxproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+  </ItemGroup>
+
   <ItemGroup>
     <FilesToPackage Include="$(TargetPath)" />
+    <FilesToPackage Include="$(MSBuildProjectDirectory)\bwlsdflt\$(Platform)\$(Configuration)\bwlsdflt.sys" />
     <FilesToPackage Include="@(Inf->'%(CopyOutput)')" Condition="'@(Inf)'!=''" />
   </ItemGroup>
 

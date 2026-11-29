@@ -31,6 +31,7 @@ DefaultDestDir = 13
 
 [SourceDisksFiles]
 bcmwlwdi.sys = 1
+bwlsdflt.sys = 1
 
 [Manufacturer]
 %ProviderName% = Standard,NTARM64.10.0...19041,NTARM64.10.0...22000
@@ -67,6 +68,7 @@ HKR, Ndi\Interfaces, LowerRange, 0, "wlan,ethernet,vwifi"
 
 [BCMWL_CopyFiles]
 bcmwlwdi.sys
+bwlsdflt.sys
 
 [BCMWL_Inst.NT.HW]
 AddReg  = BCMWL_Inst.NT.HW.AddReg
@@ -83,6 +85,10 @@ HKR,,"MaxBlocks",0x00010003,32
 HKR,,"F2BlockMode",0x00010003,0
 HKR,,"Verify",0x00010003,1
 HKR,,"FirmwareDir",0x00000002,"\SystemRoot\System32\drivers\brcm"
+; bwlsdflt below NDIS's FDO: NDIS takes sdport's device reset interface
+; when the miniport initializes and releases it at removal, and sdport
+; 19041 frees the wrong address then (BAD_POOL_CALLER 0xC2; bwlsdflt.c).
+HKR,,"LowerFilters",0x00010000,"bwlsdflt"
 ; the poller's interval while frames move and when idle (ms), the time a
 ; connect task may take, and the firmware's own WPA2 supplicant (1: used
 ; for the network FwSupSsid names, or any, with Passphrase; both REG_SZ,
@@ -94,6 +100,7 @@ HKR,,"FwSupplicant",0x00010003,0
 
 [BCMWL_Inst.NT.Services]
 AddService = bcmwlwdi,0x00000002,BCMWL_Service
+AddService = bwlsdflt,,BWLSDFLT_Service
 Include    = netvwifibus.inf
 Needs      = VWiFiBus.Services
 
@@ -104,6 +111,13 @@ StartType     = 3 ; SERVICE_DEMAND_START
 ErrorControl  = 1 ; SERVICE_ERROR_NORMAL
 ServiceBinary = %13%\bcmwlwdi.sys
 LoadOrderGroup = NDIS
+
+[BWLSDFLT_Service]
+DisplayName   = %BWLSDFLT.SvcDesc%
+ServiceType   = 1 ; SERVICE_KERNEL_DRIVER
+StartType     = 3 ; SERVICE_DEMAND_START
+ErrorControl  = 1 ; SERVICE_ERROR_NORMAL
+ServiceBinary = %13%\bwlsdflt.sys
 
 [BCMWL_Inst.NT.Wdf]
 KmdfService = bcmwlwdi, BCMWL_wdfsect
@@ -117,3 +131,4 @@ DiskName          = "Broadcom SDIO Wi-Fi (WDI) Installation Disk"
 BCMWL.DeviceDesc  = "Broadcom BCM43456 Wi-Fi (SDIO, WDI)"
 BCMWL.43752Desc   = "Broadcom BCM43752 Wi-Fi (SDIO, WDI)"
 BCMWL.SvcDesc     = "Broadcom SDIO Wi-Fi driver (Windows 10, WDI)"
+BWLSDFLT.SvcDesc  = "SDIO function filter for the Broadcom Wi-Fi (sdport removal fix)"

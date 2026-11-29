@@ -1210,7 +1210,9 @@ jobs:
               Write-Host ("   {0,-14} {1}" -f $sig.Status, (Split-Path $sig.Path -Leaf))
               if ($sig.Status -eq 'NotSigned') { throw "$($sig.Path) came out unsigned" }
             }
-            foreach ($f in "$n.inf", "$n.sys", "$n.cat") {
+            $need = @("$n.inf", "$n.sys", "$n.cat")
+            if ($n -eq 'bcmwlwdi') { $need += 'bwlsdflt.sys' }
+            foreach ($f in $need) {
               if (-not (Test-Path (Join-Path $d $f))) { throw "$n package: $f missing" }
             }
             Get-ChildItem $d -Filter *.inf | ForEach-Object {
@@ -1225,6 +1227,9 @@ jobs:
           if ($img -match '(?i)wificx|netadaptercx') { throw 'bcmwlwdi.sys names a Windows 11 class extension' }
           $inf = Get-Content "$pkg\bcmwlwdi\bcmwlwdi.inf" -Raw
           if ($inf -notmatch 'KmdfLibraryVersion\s*=\s*1\.31') { throw 'bcmwlwdi.inf does not ask for KMDF 1.31' }
+          # sdport frees the wrong address when NDIS releases its device reset
+          # interface at removal: bwlsdflt must sit below NDIS's FDO.
+          if ($inf -notmatch '"LowerFilters",0x00010000,"bwlsdflt"') { throw 'bcmwlwdi.inf does not install bwlsdflt' }
           if ($inf -notmatch 'NTARM64\.10\.0\.\.\.19041' -or $inf -notmatch 'NTARM64\.10\.0\.\.\.22000\]') {
             throw 'bcmwlwdi.inf: expected the 19041 models and the empty 22000 section'
           }

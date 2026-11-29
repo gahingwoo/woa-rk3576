@@ -70,6 +70,11 @@ pnputil /add-driver bcmwlwdi\bcmwlwdi.inf /install
 Use `install-firmware.ps1 -Chip 43752` on the CM5-IO. The SDIO host must run
 the `dwcmshc` from the same package.
 
+The INF also puts `bwlsdflt.sys` below NDIS's FDO as a lower filter. sdport
+frees the wrong address when NDIS releases its device reset interface at
+removal (BAD_POOL_CALLER 0xC2 after a failed open); the filter refuses that
+interface. Details in `bwlsdflt/bwlsdflt.c`.
+
 ## Board test
 
 Records are under the device's `Device Parameters` key

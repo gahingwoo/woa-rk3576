@@ -1,21 +1,34 @@
 /*
- * bwlsdflt.c - a WDM lower filter between bcmwlsdio's FDO and the SDIO
+ * bwlsdflt.c - a WDM lower filter between the Wi-Fi FDO (bcmwlsdio's KMDF
+ * FDO on Windows 11, NDIS's FDO for bcmwlwdi on Windows 10) and the SDIO
  * function PDO that sdport.sys creates. It passes everything down except
- * one request: IRP_MN_QUERY_INTERFACE for GUID_REENUMERATE_SELF_INTERFACE_STANDARD,
- * which it completes untouched (STATUS_NOT_SUPPORTED, as the IRP arrives).
+ * IRP_MN_QUERY_INTERFACE for two GUIDs, GUID_REENUMERATE_SELF_INTERFACE_STANDARD
+ * and GUID_DEVICE_RESET_INTERFACE_STANDARD, which it completes untouched
+ * (STATUS_NOT_SUPPORTED, as the IRP arrives).
  *
- * Why: KMDF queries that interface from the device below every FDO when
- * the device starts (FxPkgFdo::QueryForReenumerationInterface) and calls
- * its InterfaceDereference when the device is removed
- * (FxPkgFdo::ReleaseReenumerationInterface). sdport 22621
- * (SdhostPdoGetReenumerationInterface) hands out a 0x18-byte pool block as
- * the interface context, and its SdhostReenumerationInterfaceDereference
- * frees Context - 0x18 instead of Context. That address is never 16-byte
- * aligned, so ExFreePoolWithTag stops the system: BAD_POOL_CALLER 0xC2,
- * P1 0x99, P2 = Context - 0x18, every time a KMDF function driver's device
- * on an SDIO function goes away (disable, driver update, uninstall).
- * Without the interface KMDF has nothing to release; it uses it only for
- * WdfDeviceSetFailed(WdfDeviceFailedAttemptRestart).
+ * Why: sdport hands out both interfaces from the function PDO
+ * (SdhostPdoGetReenumerationInterface, SdhostPdoGetDeviceResetInterface)
+ * with a 0x18-byte pool block as the context, and both dereference
+ * routines (SdhostReenumerationInterfaceDereference,
+ * SdhostDeviceResetInterfaceDereference) free Context - 0x18 instead of
+ * Context, whenever the 32-bit word at Context - 8 (inside the pool
+ * header) happens to be 0. The address is never 16-byte aligned, so
+ * ExFreePoolWithTag stops the system with BAD_POOL_CALLER 0xC2, P2 =
+ * Context - 0x18; P1 depends on what the pool header in front of it looks
+ * like (0x99 seen on 22621, 0xD on 19041). Same code in sdport 19041 and
+ * 22621.
+ *
+ * - KMDF queries the reenumeration interface from the device below every
+ *   FDO when the device starts (FxPkgFdo::QueryForReenumerationInterface)
+ *   and dereferences it at IRP_MN_REMOVE_DEVICE
+ *   (FxPkgFdo::ReleaseReenumerationInterface). It only uses it for
+ *   WdfDeviceSetFailed(WdfDeviceFailedAttemptRestart).
+ * - NDIS queries the device reset interface when it initializes a
+ *   miniport (ndisMInitializeAdapter -> ndisQueryReenumerateSelfInterface,
+ *   sent to the next lower device) and dereferences it at removal
+ *   (ndisPnPIrpRemoveDevice -> ndisMDeleteMiniportBlockOnRemove). It only
+ *   uses it to reset a failed adapter. Seen on Windows 10 19045 with
+ *   bcmwlwdi: 0xC2/0xD about 100 ms after a failed open, 1 boot in 3.
  *
  * The filter must not be KMDF itself: a KMDF filter is an FxPkgFdo too
  * and would make the same query.
@@ -79,12 +92,14 @@ FltPnp(_In_ PDEVICE_OBJECT Device, _Inout_ PIRP Irp)
         return status;
     }
 
-    if (sp->MinorFunction == IRP_MN_QUERY_INTERFACE &&
-        sp->Parameters.QueryInterface.InterfaceType != NULL &&
-        IsEqualGUID(sp->Parameters.QueryInterface.InterfaceType, &GUID_REENUMERATE_SELF_INTERFACE_STANDARD)) {
+    if (sp->MinorFunction == IRP_MN_QUERY_INTERFACE && sp->Parameters.QueryInterface.InterfaceType != NULL &&
+        (IsEqualGUID(sp->Parameters.QueryInterface.InterfaceType, &GUID_REENUMERATE_SELF_INTERFACE_STANDARD) ||
+         IsEqualGUID(sp->Parameters.QueryInterface.InterfaceType, &GUID_DEVICE_RESET_INTERFACE_STANDARD))) {
         /* Not supported, as far as anyone above is concerned: do not touch the IRP's status. */
         status = Irp->IoStatus.Status;
-        FLT_LOG("refused GUID_REENUMERATE_SELF_INTERFACE_STANDARD (%ld so far), status 0x%08X",
+        FLT_LOG("refused %s (%ld so far), status 0x%08X",
+                IsEqualGUID(sp->Parameters.QueryInterface.InterfaceType, &GUID_DEVICE_RESET_INTERFACE_STANDARD)
+                    ? "GUID_DEVICE_RESET_INTERFACE_STANDARD" : "GUID_REENUMERATE_SELF_INTERFACE_STANDARD",
                 InterlockedIncrement(&x->Refused), status);
         IoCompleteRequest(Irp, IO_NO_INCREMENT);
         IoReleaseRemoveLock(&x->RemoveLock, Irp);
