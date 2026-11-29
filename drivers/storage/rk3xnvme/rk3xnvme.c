@@ -266,6 +266,8 @@ static BOOLEAN ReadNamespace(PRKNVME_DEVEXT dx, ULONG nsid)
     }
     dx->BlockShift = lbads;
     dx->Nsid = nsid;
+    /* DLFEAT [2:0] = 1: a deallocated block reads back as zeroes. */
+    dx->ReadsZero = (IdU8(dx->IdNs, 33) & 0x7u) == 1u;
     return TRUE;
 }
 
@@ -281,6 +283,7 @@ static BOOLEAN InitController(PRKNVME_DEVEXT dx)
     ULONG cc, mdts, nn;
 
     dx->Ready = FALSE;
+    dx->DsmSlot = -1;
 
     cc = RegRead(dx, NVME_REG_CC);
     if (cc & NVME_CC_EN) {
@@ -313,6 +316,7 @@ static BOOLEAN InitController(PRKNVME_DEVEXT dx)
         dx->MaxXfer = RKNVME_PAGE << mdts;
     }
     dx->VolatileCache = (IdU8(dx->IdCtrl, 525) & 1u) != 0;
+    dx->Dsm = (IdU32(dx->IdCtrl, 520) & NVME_ONCS_DSM) != 0;
     nn = IdU32(dx->IdCtrl, 516);
 
     /* One I/O submission and one completion queue (zero based counts). */
@@ -484,13 +488,50 @@ static VOID ScsiInquiry(PRKNVME_DEVEXT dx, PSCSI_REQUEST_BLOCK srb)
     }
 
     switch (cdb[2]) {
-    case 0x00:                  /* supported pages */
-        b[1] = 0x00;
-        b[3] = 3;
-        b[4] = 0x00;
-        b[5] = 0x80;
-        b[6] = 0x83;
-        Reply(srb, b, 7, alloc);
+    case 0x00:                  /* supported pages, ascending */
+        n = 4;
+        b[n++] = 0x00;
+        b[n++] = 0x80;
+        b[n++] = 0x83;
+        b[n++] = 0xB0;
+        b[n++] = 0xB1;
+        if (dx->Dsm) {
+            b[n++] = 0xB2;
+        }
+        b[3] = (UCHAR)(n - 4);
+        Reply(srb, b, n, alloc);
+        return;
+    case 0xB0:                  /* block limits (SBC-3) */
+        b[1] = 0xB0;
+        b[3] = 0x3C;
+        PutBe32(b + 8, dx->MaxXfer >> dx->BlockShift);  /* maximum transfer length */
+        if (dx->Dsm) {
+            /* One UNMAP descriptor becomes one DSM range (32-bit length
+               each), and one DSM command holds 256 ranges. */
+            PutBe32(b + 20, 0xFFFFFFFFu);               /* maximum unmap LBA count */
+            PutBe32(b + 24, NVME_DSM_MAX_RANGES);       /* maximum unmap block descriptors */
+            PutBe32(b + 28, 1);                         /* optimal unmap granularity */
+        }
+        Reply(srb, b, 64, alloc);
+        return;
+    case 0xB1:                  /* block device characteristics */
+        b[1] = 0xB1;
+        b[3] = 0x3C;
+        PutBe16(b + 4, 0x0001); /* medium rotation rate: non-rotating (solid state) */
+        Reply(srb, b, 64, alloc);
+        return;
+    case 0xB2:                  /* logical block provisioning */
+        if (!dx->Dsm) {
+            break;
+        }
+        b[1] = 0xB2;
+        b[3] = 4;
+        b[5] = 0x80;            /* LBPU: UNMAP */
+        if (dx->ReadsZero) {
+            b[5] |= 0x04;       /* LBPRZ */
+        }
+        b[6] = 0x01;            /* resource provisioned, not thin */
+        Reply(srb, b, 8, alloc);
         return;
     case 0x80:                  /* unit serial number */
         b[1] = 0x80;
@@ -528,9 +569,9 @@ static VOID ScsiInquiry(PRKNVME_DEVEXT dx, PSCSI_REQUEST_BLOCK srb)
         return;
     }
     default:
-        SetSense(srb, SCSI_SENSE_ILLEGAL_REQUEST, SCSI_ADSENSE_INVALID_CDB, 0);
-        return;
+        break;
     }
+    SetSense(srb, SCSI_SENSE_ILLEGAL_REQUEST, SCSI_ADSENSE_INVALID_CDB, 0);
 }
 
 static VOID ScsiReadCapacity(PRKNVME_DEVEXT dx, PSCSI_REQUEST_BLOCK srb, BOOLEAN sixteen)
@@ -549,6 +590,12 @@ static VOID ScsiReadCapacity(PRKNVME_DEVEXT dx, PSCSI_REQUEST_BLOCK srb, BOOLEAN
     PutBe32(b, (ULONG)(last >> 32));
     PutBe32(b + 4, (ULONG)last);
     PutBe32(b + 8, bs);
+    if (dx->Dsm) {
+        b[14] = 0x80;           /* LBPME */
+        if (dx->ReadsZero) {
+            b[14] |= 0x40;      /* LBPRZ */
+        }
+    }
     Reply(srb, b, 32, GetBe32(srb->Cdb + 10));
 }
 
@@ -738,6 +785,9 @@ static VOID CompleteIo(PRKNVME_DEVEXT dx, const NVME_CQE *cqe)
     srb = dx->Slot[cqe->Cid];
     dx->Slot[cqe->Cid] = NULL;
     dx->Outstanding--;
+    if (dx->DsmSlot == (LONG)cqe->Cid) {
+        dx->DsmSlot = -1;
+    }
 
     st = CqeStatus(cqe);
     sc = st & 0xFFu;
@@ -772,6 +822,97 @@ static ULONG ProcessIo(PRKNVME_DEVEXT dx)
         QueueAckHead(dx, &dx->Io);
     }
     return n;
+}
+
+/*
+ * UNMAP (SBC-3 5.28) as one Dataset Management command, attribute
+ * deallocate. The parameter list is ordinary memory (storport maps it); the
+ * ranges go into the one DSM page of the DMA area with aligned 64-bit
+ * stores, so only one UNMAP is in flight: a second one gets BUSY and
+ * storport sends it again later.
+ */
+static VOID ScsiUnmap(PRKNVME_DEVEXT dx, PSCSI_REQUEST_BLOCK srb)
+{
+    const UCHAR *p = (const UCHAR *)srb->DataBuffer;
+    ULONG len = GetBe16(srb->Cdb + 7);
+    ULONG descBytes, i, nr = 0;
+    UCHAR *page = dx->Dma + RKNVME_OFF_DSM;
+    NVME_SQE sqe;
+    LONG slot;
+
+    if (!dx->Dsm) {
+        SetSense(srb, SCSI_SENSE_ILLEGAL_REQUEST, SCSI_ADSENSE_ILLEGAL_COMMAND, 0);
+        return;
+    }
+    if (len > srb->DataTransferLength) {
+        len = srb->DataTransferLength;
+    }
+    if (len < 8 || p == NULL) {
+        srb->DataTransferLength = 0;
+        srb->SrbStatus = SRB_STATUS_SUCCESS;    /* nothing to unmap */
+        return;
+    }
+    descBytes = GetBe16(p + 2);
+    if (descBytes > len - 8) {
+        descBytes = len - 8;
+    }
+    descBytes &= ~15u;
+    if (descBytes / 16u > NVME_DSM_MAX_RANGES) {
+        SetSense(srb, SCSI_SENSE_ILLEGAL_REQUEST, RKNVME_ASC_INVALID_PARAM_LIST, 0);
+        return;
+    }
+    if (dx->DsmSlot >= 0) {
+        srb->SrbStatus = SRB_STATUS_BUSY;
+        return;
+    }
+
+    /* Check every descriptor before the first store into the DMA page. */
+    for (i = 0; i < descBytes; i += 16) {
+        const UCHAR *d = p + 8 + i;
+        ULONG64 lba = ((ULONG64)GetBe32(d) << 32) | GetBe32(d + 4);
+        ULONG cnt = GetBe32(d + 8);
+        if (cnt != 0 && (lba >= dx->NsBlocks || cnt > dx->NsBlocks - lba)) {
+            SetSense(srb, SCSI_SENSE_ILLEGAL_REQUEST, SCSI_ADSENSE_ILLEGAL_BLOCK, 0);
+            return;
+        }
+    }
+
+    slot = SlotTake(dx, srb);
+    if (slot < 0) {
+        srb->SrbStatus = SRB_STATUS_BUSY;
+        return;
+    }
+    for (i = 0; i < descBytes; i += 16) {
+        const UCHAR *d = p + 8 + i;
+        ULONG64 lba = ((ULONG64)GetBe32(d) << 32) | GetBe32(d + 4);
+        ULONG cnt = GetBe32(d + 8);
+        if (cnt == 0) {
+            continue;
+        }
+        /* Range: context attributes (dword 0), length in LBAs (dword 1),
+           starting LBA (qword 1). */
+        St64(page + nr * NVME_DSM_RANGE_BYTES, (ULONG64)cnt << 32);
+        St64(page + nr * NVME_DSM_RANGE_BYTES + 8, lba);
+        nr++;
+    }
+    if (nr == 0) {
+        dx->Slot[slot] = NULL;
+        dx->Outstanding--;
+        srb->DataTransferLength = 0;
+        srb->SrbStatus = SRB_STATUS_SUCCESS;
+        return;
+    }
+
+    dx->DsmSlot = slot;
+    RtlZeroMemory(&sqe, sizeof(sqe));
+    sqe.Cdw0 = NVME_NVM_DSM | ((ULONG)slot << 16);
+    sqe.Nsid = dx->Nsid;
+    sqe.Prp1 = (ULONG64)dx->DsmPhys.QuadPart;
+    sqe.Cdw10 = nr - 1;
+    sqe.Cdw11 = NVME_DSM_AD;
+    srb->SrbStatus = SRB_STATUS_PENDING;
+    QueueSubmit(dx, &dx->Io, &sqe);     /* its barrier orders the range stores too */
+    ArmTimer(dx);
 }
 
 static VOID ScsiExecute(PRKNVME_DEVEXT dx, PSCSI_REQUEST_BLOCK srb)
@@ -819,6 +960,9 @@ static VOID ScsiExecute(PRKNVME_DEVEXT dx, PSCSI_REQUEST_BLOCK srb)
         return;
     case SCSIOP_REPORT_LUNS:
         ScsiReportLuns(srb);
+        return;
+    case SCSIOP_UNMAP:
+        ScsiUnmap(dx, srb);
         return;
     case SCSIOP_SYNCHRONIZE_CACHE:
     case SCSIOP_SYNCHRONIZE_CACHE16:
@@ -951,7 +1095,8 @@ ULONG RkNvmeFindAdapter(PVOID ext, PVOID hwContext, PVOID busInfo, PCHAR argStri
         !PhysOf(dx, RKNVME_OFF_ACQ, RKNVME_PAGE, &dx->Admin.CqPhys) ||
         !PhysOf(dx, RKNVME_OFF_IOSQ, RKNVME_PAGE, &dx->Io.SqPhys) ||
         !PhysOf(dx, RKNVME_OFF_IOCQ, RKNVME_PAGE, &dx->Io.CqPhys) ||
-        !PhysOf(dx, RKNVME_OFF_IDENT, RKNVME_PAGE, &dx->IdentPhys)) {
+        !PhysOf(dx, RKNVME_OFF_IDENT, RKNVME_PAGE, &dx->IdentPhys) ||
+        !PhysOf(dx, RKNVME_OFF_DSM, RKNVME_PAGE, &dx->DsmPhys)) {
         return SP_RETURN_ERROR;
     }
     for (i = 0; i < RKNVME_SLOTS; i++) {
@@ -1089,6 +1234,7 @@ static VOID FailOutstanding(PRKNVME_DEVEXT dx, UCHAR status)
         }
     }
     dx->Outstanding = 0;
+    dx->DsmSlot = -1;
 }
 
 BOOLEAN RkNvmeResetBus(PVOID ext, ULONG pathId)

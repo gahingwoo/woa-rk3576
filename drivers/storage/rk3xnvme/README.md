@@ -23,8 +23,14 @@ accesses. Data buffers come from storport's scatter/gather lists.
 What it does: one admin and one I/O queue pair (up to 32 commands), the
 first active namespace as LUN 0, 512 B to 4 KiB blocks, transfers up to
 128 KiB (less if the drive's MDTS says so), flush, line or MSI interrupts plus
-a 10 ms poll while commands are outstanding. Not done: TRIM, more queues,
+a 10 ms poll while commands are outstanding. Not done: more queues,
 NVMe pass-through, power states.
+
+SSD and TRIM: the drive reports VPD page B1 (non-rotating), so Windows
+shows it as an SSD and Optimize Drives trims instead of defragmenting. If the
+controller has Dataset Management (Identify ONCS bit 2), it also reports VPD
+B0 and B2 and LBPME, and SCSI UNMAP becomes one DSM deallocate of up to 256
+ranges, one UNMAP at a time.
 
 ## Boot from NVMe
 
@@ -53,10 +59,15 @@ can bring the value back: run `install.cmd /online <board>` again after one.
    (bits 15:8) is index 1; Device memory is `0x00` or `0x04`.
 3. Data: format the drive NTFS, copy a 4 GiB file there and back, compare
    hashes (`certutil -hashfile`). Repeat after a cold boot.
-4. Load: `diskspd -c2G -b4K -r -o32 -t1 -d60 -w30` and `-b128K -si`; no
+4. SSD and TRIM: Task Manager shows the disk as SSD;
+   `Get-PhysicalDisk | ft FriendlyName,MediaType,BusType` gives SSD, NVMe;
+   `fsutil behavior query DisableDeleteNotify` gives 0;
+   `Optimize-Volume -DriveLetter X -ReTrim -Verbose` succeeds. Then repeat
+   step 3.
+5. Load: `diskspd -c2G -b4K -r -o32 -t1 -d60 -w30` and `-b128K -si`; no
    errors in the System log (`Get-WinEvent -LogName System | ? ProviderName -match 'rk3xnvme|disk|storport'`).
-5. ROCK 4D, boot from NVMe: apply Windows 10 to the NVMe from WinPE,
+6. ROCK 4D, boot from NVMe: apply Windows 10 to the NVMe from WinPE,
    `install.cmd W:\ rock4d`, check it printed the `stornvme.inf` removal,
    boot. Setup's first boot must reach OOBE without 0x7B
-   (INACCESSIBLE_BOOT_DEVICE) or 0x7E. Then repeat steps 3 and 4, restart
+   (INACCESSIBLE_BOOT_DEVICE) or 0x7E. Then repeat steps 3 to 5, restart
    and shut down five times each.
