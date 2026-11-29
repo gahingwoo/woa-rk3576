@@ -26,7 +26,9 @@
 #    the drivers are staged anyway.
 # 4. Sets up the follow-up check: %ProgramData%\RK3576\drivers gets
 #    expected.json (each marked device and the package DriverVer it should
-#    be on after the restart), verify-bound.ps1 and mark-reinstall.ps1, and
+#    be on after the restart, and each staged INF with its IDs and
+#    DriverVer, so the check also finds a device that comes back under
+#    another instance ID), verify-bound.ps1 and mark-reinstall.ps1, and
 #    the SYSTEM task rk3576-drivers-verify runs verify-bound.ps1 at each boot
 #    until it removes itself. A device still on its old driver is marked
 #    again, once (2026-11-27: PnP selected the new maliwddm and never
@@ -265,6 +267,11 @@ $mark = New-Object System.Collections.ArrayList
 # Two INFs of the package matching one device: the older of the two, since
 # PnP may rank the other one's match lower.
 $expect = @{}
+# Every staged INF but the never-marked ones, with its IDs, for
+# verify-bound.ps1: a device can come back under an instance ID it did not
+# have here (2026-11-29, CM5-IO: the two SAI audio devices swapped IDs at
+# the restart and one stayed on the old csaudiork3x).
+$matchInfs = New-Object System.Collections.ArrayList
 foreach ($d in $dirs) {
     $infs = @(Get-ChildItem (Join-Path $here "drivers\$d") -Filter *.inf -ErrorAction SilentlyContinue)
     if (-not $infs) { Say "${d}: no INF in drivers\$d."; $failed++; continue }
@@ -282,6 +289,9 @@ foreach ($d in $dirs) {
         $pkg = Read-Inf $i.FullName
         $vtext = if ($pkg.Date) { '{0:MM/dd/yyyy},{1}' -f $pkg.Date, $pkg.Version } else { 'no DriverVer' }
         Say "${d}: $(if ($Plan) { 'would stage' } else { 'staged' }) $($i.Name) ($vtext; IDs: $($pkg.Ids -join ' '))"
+        if (-not $NeverMark.ContainsKey($d) -and $pkg.Date) {
+            [void]$matchInfs.Add([ordered]@{ dir = $d; inf = $i.Name; date = $pkg.Date.ToString('yyyy-MM-dd'); version = $pkg.Version.ToString(); ids = @($pkg.Ids) })
+        }
         foreach ($dev in $devices) {
             $hit = $false
             foreach ($id in $dev.Ids) { if ($pkg.Ids -contains $id) { $hit = $true; break } }
@@ -351,7 +361,8 @@ function Get-Expected {
         [ordered]@{ id = $e.Id; name = $e.Name; dir = $e.Dir; inf = $e.Inf
                     date = $(if ($e.Date) { $e.Date.ToString('yyyy-MM-dd') } else { '' }); version = $e.Version.ToString() }
     })
-    $o = [ordered]@{ package = $pkgVer; board = $Board; created = (Get-Date -Format s); devices = $devs }
+    $m = @($script:matchInfs | Where-Object { $_ })
+    $o = [ordered]@{ package = $pkgVer; board = $Board; created = (Get-Date -Format s); devices = $devs; match = $m }
     ConvertTo-Json -InputObject $o -Depth 5
 }
 

@@ -22,6 +22,10 @@
 # 4. Everything bound (one device on a newer package than expected): removes
 #    its task, marks nothing.
 # 5. Nobody signed in: restarts by itself.
+# 7. The 2026-11-29 case: an audio device marked under one instance ID is
+#    absent after the restart, and the two audio devices are present under
+#    other IDs, one on the new package and one on the old. The check finds
+#    both through expected.json's "match" list and re-marks the old one.
 # 6. -Live only, for a throwaway machine (CI): CHANGES IT. Sets up the
 #    follow-up check with install-online.ps1's own functions in
 #    %ProgramData%\RK3576\drivers for one present device made to look stale
@@ -65,6 +69,7 @@ if ($Package) {
         'dwc_eqos'   = @('ACPI\RKCP6543', '11/27/2026,1.0.40.0')
         'rk3xi2sbus' = @('ACPI\RKCP3004', '11/27/2026,1.0.40.0')
         'es8323'     = @('ACPI\RKCP8388', '11/27/2026,1.0.40.0')
+        'csaudiork3x' = @('CSAUDIO\RK&CLTR', '11/27/2026,1.0.0.6')
     }
     foreach ($d in $infs.Keys) {
         $dir = Join-Path $pkg "drivers\$d"
@@ -99,6 +104,9 @@ $exp = Get-Content -LiteralPath $expPath -Raw | ConvertFrom-Json
 $ids = @($exp.devices | ForEach-Object { $_.id } | Sort-Object)
 $want = (@($SAI, $GPU) | Sort-Object) -join ' '
 Check (($ids -join ' ') -eq $want) "expected.json names the GPU and SAI only (got $($ids -join ' '))"
+$mdirs = @($exp.match | ForEach-Object { $_.dir })
+Check ($mdirs -contains 'csaudiork3x' -and $mdirs -contains 'rk3xi2sbus') "expected.json lists the staged INFs to match ($($mdirs -join ' '))"
+Check (-not ($mdirs -contains 'dwcmshc')) 'expected.json does not list the SD host INF to match'
 $g = $exp.devices | Where-Object { $_.id -eq $GPU }
 $line = $o | Where-Object { $_ -like 'maliwddm: would stage *' } | Select-Object -First 1
 Check ($g.dir -eq 'maliwddm' -and $line -like "*$($g.inf) (*") "the GPU expects maliwddm's INF ($($g.inf))"
@@ -178,6 +186,34 @@ $r = Invoke-Verify $stale $nobody
 Check (Has $r "WOULD mark for reinstall: $GPU") 're-marks the GPU'
 Check (Has $r 'WOULD restart in 60 seconds') 'restarts by itself'
 Check (-not (Has $r 'WOULD register task rk3576-drivers-restart-notice*')) 'no sign-in notice'
+
+Write-Host '--- 7. the audio devices came back under other instance IDs, one on its old package'
+Reset-State 0
+$am = @($exp.match | Where-Object { $_.dir -eq 'csaudiork3x' })[0]
+$AUD0 = 'CSAUDIO\RK&CLTR\0'
+$AUDA = 'CSAUDIO\RK&CLTR\27D40000'
+$AUDB = 'CSAUDIO\RK&CLTR\27D50000'
+$e = Get-Content -LiteralPath (Join-Path $stDir 'expected.json') -Raw | ConvertFrom-Json
+$e.devices = @($e.devices) + @([pscustomobject]@{ id = $AUD0; name = 'Audio'; dir = 'csaudiork3x'; inf = $am.inf; date = $am.date; version = $am.version })
+Write-Json $e (Join-Path $stDir 'expected.json')
+$s = $exp.devices | Where-Object { $_.id -eq $SAI }
+$devs = [ordered]@{}
+$devs[$GPU] = @{ inf = 'oem99.inf'; date = $g.date; version = $g.version; problem = 0 }
+$devs[$SAI] = @{ inf = 'oem90.inf'; date = $s.date; version = $s.version; problem = 0; ids = @('ACPI\RKCP3004') }
+$devs[$AUDA] = @{ inf = 'oem91.inf'; date = $am.date; version = $am.version; problem = 0; ids = @('CSAUDIO\RK&CLTR') }
+$devs[$AUDB] = @{ inf = 'oem44.inf'; date = '2026-11-20'; version = '1.0.0.5'; problem = 0; ids = @('CSAUDIO\RK&CLTR') }
+$devs[$SD] = @{ inf = 'oem3.inf'; date = '2020-01-01'; version = '1.0.0.0'; problem = 0; ids = @('ACPI\RKCPFE2C') }
+Write-Json @{ devices = $devs; owners = $user } (Join-Path $tmp 'sim.json')
+$r = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $stDir 'verify-bound.ps1') -Simulate (Join-Path $tmp 'sim.json')
+$r | ForEach-Object { Write-Host "  | $_" }
+Check (Has $r "$AUD0 (csaudiork3x): absent*") 'the marked audio ID is absent'
+Check (Has $r '2 other present device(s) matched*') 'finds the two audio devices by ID, nothing else'
+Check (Has $r "$AUDA (csaudiork3x): done*") 'the audio device on the new package is done'
+Check (Has $r "$AUDB (csaudiork3x):*NOT BOUND") 'the audio device on the old package is not bound'
+Check (Has $r "WOULD mark for reinstall: $AUDB") 're-marks it'
+$rt = @(Get-Content (Join-Path $stDir 'reinstall.txt') | Where-Object { $_.Trim() })
+Check (($rt -join ' ') -eq $AUDB) "reinstall.txt is that audio device only (got $($rt -join ' '))"
+Check (-not (Has $r 'every device took its new driver')) 'does not say every device took its new driver'
 
 function Invoke-Live {
     $here = $pkg
