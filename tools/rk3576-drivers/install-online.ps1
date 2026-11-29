@@ -58,6 +58,17 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
+# Windows 10 on Arm has only an x86 Windows PowerShell, and in an x86
+# process System32 is SysWOW64, which has no pnputil.exe: the first
+# /add-driver failed with "The term 'pnputil' is not recognized" and nothing
+# was staged (CM5-IO, Windows 10 19045, 0.6.0). Sysnative is the real
+# System32 there; the system tools are called through it.
+$Sys = Join-Path $env:SystemRoot 'System32'
+if (-not [Environment]::Is64BitProcess) {
+    $n = Join-Path $env:SystemRoot 'Sysnative'
+    if (Test-Path -LiteralPath $n) { $Sys = $n }
+}
+function Native([string]$exe) { return (Join-Path $Sys $exe) }
 $work = Join-Path $env:SystemRoot ('Temp\rk3576-drivers-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $state = Join-Path $env:ProgramData 'RK3576\drivers'
 $VerifyTask = 'rk3576-drivers-verify'
@@ -227,10 +238,10 @@ $failed = 0
 if (-not $Plan) {
     # pnputil refuses a catalog signed "in the future"; a board without an
     # RTC battery may boot with a clock behind. Best effort.
-    & w32tm /resync /force | Out-Null
+    & (Native 'w32tm.exe') /resync /force | Out-Null
     foreach ($c in Get-ChildItem (Join-Path $here 'certs') -Filter *.cer) {
         foreach ($store in 'Root', 'TrustedPublisher') {
-            & certutil -f -addstore $store $c.FullName | Out-Null
+            & (Native 'certutil.exe') -f -addstore $store $c.FullName | Out-Null
             if ($LASTEXITCODE -ne 0) { Say "Could not trust $($c.Name) ($store, exit $LASTEXITCODE)."; $failed++ }
         }
     }
@@ -259,7 +270,7 @@ foreach ($d in $dirs) {
     if (-not $infs) { Say "${d}: no INF in drivers\$d."; $failed++; continue }
     foreach ($i in $infs) {
         if (-not $Plan) {
-            $o = & pnputil /add-driver $i.FullName
+            $o = & (Native 'pnputil.exe') /add-driver $i.FullName
             $rc = $LASTEXITCODE
             if ($rc -ne 0 -and $rc -ne 3010) {
                 Say "${d}: pnputil /add-driver $($i.Name) failed (exit $rc)."
@@ -310,11 +321,7 @@ foreach ($fw in $firmware) {
     if (-not (Test-Path -LiteralPath $fwScript)) { Say "${d}: no install-firmware.ps1 in the package; Wi-Fi will not start without its firmware."; $failed++; continue }
     # A native PowerShell: an x86 one (Windows 10 on Arm may start that)
     # sees System32 redirected, and the driver reads System32\drivers\brcm.
-    $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    if (-not [Environment]::Is64BitProcess) {
-        $n = Join-Path $env:SystemRoot 'Sysnative\WindowsPowerShell\v1.0\powershell.exe'
-        if (Test-Path -LiteralPath $n) { $ps = $n }
-    }
+    $ps = Native 'WindowsPowerShell\v1.0\powershell.exe'
     Say "${d}: install-firmware.ps1 -Chip $chip (Wi-Fi firmware)..."
     # 2>&1 under 'Stop' turns the child's first stderr line into a
     # terminating error in Windows PowerShell 5.1.
@@ -408,12 +415,12 @@ if ($mark.Count -or $unmap.Count) {
     Remove-Item -LiteralPath $mlog -ErrorAction SilentlyContinue
     $task = 'rk3576-drivers-mark'
     $tr = "powershell -NoProfile -ExecutionPolicy Bypass -File $work\mark-reinstall.ps1"
-    & schtasks /create /tn $task /ru SYSTEM /sc once /st 00:00 /f /tr $tr | Out-Null
+    & (Native 'schtasks.exe') /create /tn $task /ru SYSTEM /sc once /st 00:00 /f /tr $tr | Out-Null
     if ($LASTEXITCODE -ne 0) { Say "schtasks /create failed (exit $LASTEXITCODE)."; $failed++ }
     else {
-        & schtasks /run /tn $task | Out-Null
+        & (Native 'schtasks.exe') /run /tn $task | Out-Null
         for ($n = 0; $n -lt 90 -and -not (Test-Path -LiteralPath $mlog); $n++) { Start-Sleep -Seconds 1 }
-        & schtasks /delete /tn $task /f | Out-Null
+        & (Native 'schtasks.exe') /delete /tn $task /f | Out-Null
         if (-not (Test-Path -LiteralPath $mlog)) { Say 'mark-reinstall.ps1 did not run (no log after 90 s).'; $failed++ }
         else {
             Get-Content -LiteralPath $mlog | ForEach-Object { Say "  $_" }

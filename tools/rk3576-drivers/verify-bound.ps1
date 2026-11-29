@@ -217,7 +217,10 @@ try {
                 Register-ScheduledTask -TaskName $NoticeTask -Action $a -Principal $p -Settings $s -Trigger (New-ScheduledTaskTrigger -AtLogOn) -Force | Out-Null
             }
             Act 'tell the signed-in users now' {
+                # msg.exe is not in SysWOW64: from an x86 PowerShell
+                # (Windows 10 on Arm) it is in Sysnative.
                 $msg = Join-Path $env:SystemRoot 'System32\msg.exe'
+                if (-not [Environment]::Is64BitProcess -and (Test-Path -LiteralPath (Join-Path $env:SystemRoot 'Sysnative\msg.exe'))) { $msg = Join-Path $env:SystemRoot 'Sysnative\msg.exe' }
                 if (Test-Path -LiteralPath $msg) { & $msg * /time:86400 $short }
                 else { Start-ScheduledTask -TaskName $NoticeTask }
             }
