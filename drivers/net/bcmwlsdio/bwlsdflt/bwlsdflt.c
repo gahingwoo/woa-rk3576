@@ -112,6 +112,15 @@ FltPnp(_In_ PDEVICE_OBJECT Device, _Inout_ PIRP Irp)
         (VOID)IoForwardIrpSynchronously(x->Lower, Irp);
         status = Irp->IoStatus.Status;
         FLT_LOG("start: sdport says 0x%08X", status);
+        if (status == STATUS_IO_TIMEOUT) {
+            /* A Broadcom chip the driver halted before (disable, driver
+             * update) may sleep through sdport's first commands; they wake
+             * it, and a second start works (CM5-IO, Windows 10). Once. */
+            Irp->IoStatus.Status = STATUS_SUCCESS;
+            (VOID)IoForwardIrpSynchronously(x->Lower, Irp);
+            status = Irp->IoStatus.Status;
+            FLT_LOG("start: sdport says 0x%08X the second time", status);
+        }
         IoCompleteRequest(Irp, IO_NO_INCREMENT);
         IoReleaseRemoveLock(&x->RemoveLock, Irp);
         return status;

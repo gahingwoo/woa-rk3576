@@ -645,6 +645,9 @@ BwlStopChip(_In_ PBWL_DEVICE_CONTEXT Ctx)
         InterlockedExchange(&Ctx->Stopping, 2);
         (VOID)BwlChipSetPassive(&Ctx->Bwl);
         (VOID)BwlFuncEnable(&Ctx->Bwl, 2, 0, 0);
+        /* keep the chip awake for the next start: KSO on, ALP asked for */
+        (VOID)BwlWrite8(&Ctx->Bwl, F1_SLEEPCSR, SLEEPCSR_KSO);
+        (VOID)BwlWrite8(&Ctx->Bwl, F1_CHIPCLKCSR, CLKCSR_FORCE_HW_CLKREQ_OFF | CLKCSR_ALP_AVAIL_REQ);
         /* F1 stays on, as sdport left it when it started the function:
          * with F1 off, the next start of the device failed (Windows 10,
          * CM5-IO, 3 of 3 first re-enables after a boot) */
