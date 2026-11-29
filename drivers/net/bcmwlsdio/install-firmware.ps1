@@ -80,7 +80,16 @@ if ($Chip -eq '43752') {
     $set = $Source
 }
 
-$destDir = Join-Path $env:SystemRoot 'System32\drivers\brcm'
+# An x86 PowerShell (what Windows 10 on Arm starts by default, over SSH
+# too) sees System32 redirected to SysWOW64: the files would land where the
+# ARM64 driver never looks (bcmwlwdi on the CM5-IO, 2026-11-29: open failed
+# 0xC000003A). Sysnative is the real System32 for a 32-bit process.
+$sys32 = Join-Path $env:SystemRoot 'System32'
+if (-not [Environment]::Is64BitProcess) {
+    $native = Join-Path $env:SystemRoot 'Sysnative'
+    if (Test-Path -LiteralPath $native) { $sys32 = $native }
+}
+$destDir = Join-Path $sys32 'drivers\brcm'
 New-Item -ItemType Directory -Force -Path $destDir | Out-Null
 
 if ($Dir -ne '') {
