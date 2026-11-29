@@ -337,7 +337,7 @@ BOOLEAN
 BwlBringUp(_In_ PBWL_DEVICE_CONTEXT Ctx)
 {
     PUCHAR fw = NULL, nvTxt = NULL, clm = NULL, conv = NULL;
-    ULONG fwLen = 0, nvTxtLen = 0, clmLen = 0;
+    ULONG fwLen = 0, nvTxtLen = 0, clmLen = 0, gapMs;
     WCHAR name[64];
     CHAR text[256], ver[64];
     const char *base;
@@ -445,11 +445,20 @@ BwlBringUp(_In_ PBWL_DEVICE_CONTEXT Ctx)
      * HT clock microseconds after the CPU release. The registry writes
      * (each flushed to disk) wait until the start is done.
      */
+    /* StartGapMs (Device Parameters, test only, default 0): a pause between
+     * the CPU release and the HT request, to reproduce the old order. */
+    gapMs = BwlGetULong(Ctx, L"StartGapMs", 0);
     BwlCrumb(Ctx, "download, start");
     r = BwlDownload(d, fw, fwLen, conv, (u32)n, Ctx->Verify ? 1 : 0);
     if (r) {
         Fail(Ctx, r);
         goto out;
+    }
+    if (gapMs != 0 && gapMs <= 5000) {
+        LARGE_INTEGER t;
+
+        t.QuadPart = -10000LL * (LONGLONG)gapMs;
+        (VOID)KeDelayExecutionThread(KernelMode, FALSE, &t);
     }
     r = BwlStart(d, 3000);
     RecordStart(Ctx);
