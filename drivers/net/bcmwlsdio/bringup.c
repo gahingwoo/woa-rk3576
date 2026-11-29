@@ -645,9 +645,11 @@ BwlStopChip(_In_ PBWL_DEVICE_CONTEXT Ctx)
         InterlockedExchange(&Ctx->Stopping, 2);
         (VOID)BwlChipSetPassive(&Ctx->Bwl);
         (VOID)BwlFuncEnable(&Ctx->Bwl, 2, 0, 0);
-        (VOID)BwlFuncEnable(&Ctx->Bwl, 1, 0, 0);
+        /* F1 stays on, as sdport left it when it started the function:
+         * with F1 off, the next start of the device failed (Windows 10,
+         * CM5-IO, 3 of 3 first re-enables after a boot) */
         InterlockedExchange(&Ctx->Stopping, 1);
-        BwlCrumb(Ctx, "stopped: CPU halted, F1/F2 off");
+        BwlCrumb(Ctx, "stopped: CPU halted, F2 off");
     }
     if (Ctx->Bounce != NULL && !BwlBufVerify(Ctx, Ctx->Bounce, "teardown: bounce")) {
         BwlCrumb(Ctx, "teardown: bounce buffer guard broken");

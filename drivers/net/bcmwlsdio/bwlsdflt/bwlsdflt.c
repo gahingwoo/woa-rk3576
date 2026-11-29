@@ -106,6 +106,17 @@ FltPnp(_In_ PDEVICE_OBJECT Device, _Inout_ PIRP Irp)
         return status;
     }
 
+    if (sp->MinorFunction == IRP_MN_START_DEVICE) {
+        /* sdport's answer, for the debugger: a start that fails here fails
+         * before NDIS or the miniport see the device */
+        (VOID)IoForwardIrpSynchronously(x->Lower, Irp);
+        status = Irp->IoStatus.Status;
+        FLT_LOG("start: sdport says 0x%08X", status);
+        IoCompleteRequest(Irp, IO_NO_INCREMENT);
+        IoReleaseRemoveLock(&x->RemoveLock, Irp);
+        return status;
+    }
+
     if (sp->MinorFunction == IRP_MN_REMOVE_DEVICE) {
         IoSkipCurrentIrpStackLocation(Irp);
         status = IoCallDriver(x->Lower, Irp);
