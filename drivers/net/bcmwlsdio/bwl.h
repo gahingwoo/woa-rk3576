@@ -55,6 +55,7 @@ typedef unsigned int   u32;
  *        (the F2 FIFO). Buf is the caller's bounce buffer, 4-byte aligned.
  * delay_us: sleep or spin at least Us microseconds.
  * log: optional, a short line for the debugger.
+ * now_us: optional, a free-running microsecond clock, for the diagnostics.
  */
 typedef struct bwl_bus_ops {
     int  (*cmd52)(void *Ctx, unsigned Fn, u32 Addr, int Write, u8 *Val);
@@ -62,6 +63,7 @@ typedef struct bwl_bus_ops {
                   u8 *Buf, u32 Len);
     void (*delay_us)(void *Ctx, u32 Us);
     void (*log)(void *Ctx, const char *Msg);
+    u32  (*now_us)(void *Ctx);
 } bwl_bus_ops;
 
 typedef struct bwl_core {
@@ -218,6 +220,30 @@ typedef struct bwl_wlan {
     u8   ScanBody[2048];        /* bwl_wlan.c: an escan record as a frame body */
 } bwl_wlan;
 
+/*
+ * What the card looked like around the firmware start. Filled by
+ * BwlDownload and BwlStart; the F1/CCCR snapshot only when BwlStart fails.
+ * Times are microseconds from the CPU release, 0 without a clock.
+ */
+typedef struct bwl_startdiag {
+    u8  ClkBefore;      /* CHIPCLKCSR just before the CPU release (ALP up) */
+    u8  ClkAfter;       /* just after it */
+    u8  ClkReq;         /* first read after the HT request */
+    u8  ClkLast;        /* last read of the wait */
+    u32 ReqUs;          /* when the HT request was written */
+    u32 ChangeUs;       /* when CHIPCLKCSR first read other than ClkReq, 0 never */
+    u8  ChangeVal;
+    u8  Snap;           /* 1: the snapshot below was taken */
+    u8  SleepCsr, IoEx, IoRx, BusIf, CardCtrl, WakeCtrl, DevCtl, F1Blk0, F1Blk1;
+    u8  SnapErr;        /* CMD52 errors while taking it */
+    u8  KsoTried;       /* 1: KSO wake and a new HT request were tried */
+    u8  KsoSleepCsr;    /* SLEEPCSR after the KSO wake */
+    u8  KsoClk;         /* CHIPCLKCSR after the new HT request */
+    u8  KsoOk;          /* the HT clock came after the KSO wake */
+    u32 T0;             /* raw now_us at the CPU release */
+    u8  ReqSeen;        /* the first HT request was recorded */
+} bwl_startdiag;
+
 typedef struct bwl_dev {
     const bwl_bus_ops *Ops;
     void *Ctx;
@@ -269,6 +295,9 @@ typedef struct bwl_dev {
     const char *Step;
     u32  Detail;
 
+    /* The firmware start (BwlDownload, BwlStart), for the breadcrumbs. */
+    bwl_startdiag Start;
+
     bwl_wlan Wlan;
 } bwl_dev;
 
@@ -300,6 +329,7 @@ int  BwlSdioCoreRead(bwl_dev *Dev, u32 Reg, u32 *Val);
 int  BwlSdioCoreWrite(bwl_dev *Dev, u32 Reg, u32 Val);
 
 void BwlClkCtl(bwl_dev *Dev, int NewState);
+u32  BwlSinceRelease(bwl_dev *Dev);
 
 /* ------------------------------------------------------------ bwl_chip.c */
 

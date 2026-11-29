@@ -262,9 +262,17 @@ SdLog(void *C, const char *Msg)
     BWL_LOG("%s", Msg);
 }
 
+static u32
+SdNowUs(void *C)
+{
+    UNREFERENCED_PARAMETER(C);
+    return (u32)(KeQueryInterruptTime() / 10);
+}
+
 const bwl_bus_ops BwlSdOps = {
     SdCmd52,
     SdCmd53,
     SdDelay,
     SdLog,
+    SdNowUs,
 };

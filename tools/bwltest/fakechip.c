@@ -1112,11 +1112,21 @@ fake_cmd53(void *Ctx, unsigned Fn, unsigned Addr, int Incr, int Write, int Block
     return 0;
 }
 
+static unsigned fake_clock_us;
+
 static void
 fake_delay(void *Ctx, unsigned Us)
 {
     (void)Ctx;
-    (void)Us;
+    fake_clock_us += Us;
+}
+
+/* simulated time: only the delays the core asks for pass */
+static unsigned
+fake_now_us(void *Ctx)
+{
+    (void)Ctx;
+    return fake_clock_us;
 }
 
 static void
@@ -1131,4 +1141,5 @@ const bwl_bus_ops FakeOps = {
     fake_cmd53,
     fake_delay,
     fake_log,
+    fake_now_us,
 };

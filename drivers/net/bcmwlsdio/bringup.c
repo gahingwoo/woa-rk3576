@@ -200,6 +200,31 @@ BwlPutCounters(_In_ PBWL_DEVICE_CONTEXT Ctx)
     BwlPutULong(Ctx, L"Polls", s->Polls);
 }
 
+/* BwlDownload's and BwlStart's record of the firmware start (bwl_startdiag). */
+static VOID
+RecordStart(_In_ PBWL_DEVICE_CONTEXT Ctx)
+{
+    const bwl_startdiag *g = &Ctx->Bwl.Start;
+    CHAR msg[256];
+
+    (VOID)RtlStringCbPrintfA(msg, sizeof(msg),
+                             "clk before %02X after %02X req %02X last %02X; req at %u us, change %02X at %u us",
+                             g->ClkBefore, g->ClkAfter, g->ClkReq, g->ClkLast, g->ReqUs, g->ChangeVal,
+                             g->ChangeUs);
+    BwlPutString(Ctx, L"StartClock", msg);
+    BWL_LOG("FN%u start: %s", Ctx->Function, msg);
+    if (g->Snap) {
+        (VOID)RtlStringCbPrintfA(msg, sizeof(msg),
+                                 "sleepcsr %02X ioe %02X ior %02X busif %02X cardctrl %02X wakectl %02X "
+                                 "devctl %02X f1blk %02X%02X err %u; kso %u: sleepcsr %02X clk %02X ok %u",
+                                 g->SleepCsr, g->IoEx, g->IoRx, g->BusIf, g->CardCtrl, g->WakeCtrl, g->DevCtl,
+                                 g->F1Blk1, g->F1Blk0, g->SnapErr, g->KsoTried, g->KsoSleepCsr, g->KsoClk,
+                                 g->KsoOk);
+        BwlPutString(Ctx, L"StartSnapshot", msg);
+        BWL_LOG("FN%u start: %s", Ctx->Function, msg);
+    }
+}
+
 /* "failed: <step> (<error>)" into FwState, with the detail word. */
 static VOID
 Fail(_In_ PBWL_DEVICE_CONTEXT Ctx, _In_ int Error)
@@ -415,16 +440,19 @@ BwlBringUp(_In_ PBWL_DEVICE_CONTEXT Ctx)
     }
     BwlPutULong(Ctx, L"NvramLength", (ULONG)n);
 
-    BwlCrumb(Ctx, "download");
+    /*
+     * Download and start with nothing in between: brcmfmac asks for the
+     * HT clock microseconds after the CPU release. The registry writes
+     * (each flushed to disk) wait until the start is done.
+     */
+    BwlCrumb(Ctx, "download, start");
     r = BwlDownload(d, fw, fwLen, conv, (u32)n, Ctx->Verify ? 1 : 0);
     if (r) {
         Fail(Ctx, r);
         goto out;
     }
-    BwlPutString(Ctx, L"FwState", "downloaded");
-
-    BwlCrumb(Ctx, "start");
     r = BwlStart(d, 3000);
+    RecordStart(Ctx);
     if (r) {
         (VOID)BwlReadShared(d);
         RecordConsole(Ctx);

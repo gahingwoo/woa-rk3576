@@ -177,7 +177,13 @@ BwlDownload(bwl_dev *Dev, const u8 *Fw, u32 FwLen, const u8 *Nvram, u32 NvramLen
     }
     if (r == 0) {
         Dev->Step = "cpu release";
+        BwlMemSet(&Dev->Start, 0, (u32)sizeof(Dev->Start));
+        (void)BwlRead8(Dev, F1_CHIPCLKCSR, &Dev->Start.ClkBefore);
+        if (Dev->Ops->now_us != NULL) {
+            Dev->Start.T0 = Dev->Ops->now_us(Dev->Ctx);
+        }
         r = BwlChipSetActive(Dev, BwlGetLe32(Fw));
+        (void)BwlRead8(Dev, F1_CHIPCLKCSR, &Dev->Start.ClkAfter);
     }
     BwlClkCtl(Dev, BWL_CLK_SDONLY);
     Dev->AlpOnly = 0;
@@ -185,6 +191,74 @@ BwlDownload(bwl_dev *Dev, const u8 *Fw, u32 FwLen, const u8 *Nvram, u32 NvramLen
         Dev->Step = "downloaded";
     }
     return r;
+}
+
+/* F1 and CCCR registers that tell a sleeping chip from a reset one. */
+static void
+SnapRead(bwl_dev *Dev, u32 Addr, u8 *Val)
+{
+    if (BwlRead8(Dev, Addr, Val)) {
+        Dev->Start.SnapErr++;
+    }
+}
+
+static void
+Snapshot(bwl_dev *Dev)
+{
+    bwl_startdiag *d = &Dev->Start;
+
+    SnapRead(Dev, F1_SLEEPCSR, &d->SleepCsr);
+    SnapRead(Dev, CCCR_IOEX, &d->IoEx);
+    SnapRead(Dev, CCCR_IORX, &d->IoRx);
+    SnapRead(Dev, CCCR_BUSIF, &d->BusIf);
+    SnapRead(Dev, CCCR_BRCM_CARDCTRL, &d->CardCtrl);
+    SnapRead(Dev, F1_WAKEUPCTRL, &d->WakeCtrl);
+    SnapRead(Dev, F1_DEVICE_CTL, &d->DevCtl);
+    SnapRead(Dev, 0x110, &d->F1Blk0);   /* FBR1 block size */
+    SnapRead(Dev, 0x111, &d->F1Blk1);
+    d->Snap = 1;
+}
+
+/*
+ * brcmf_sdio_kso_control(on): the first KSO write wakes the always-on
+ * domain of a sleeping chip; then read back until KSO and DEVON are both
+ * set. Then ask for the HT clock again. 1: it came.
+ */
+static int
+KsoWake(bwl_dev *Dev)
+{
+    bwl_startdiag *d = &Dev->Start;
+    u8 v = 0, clk = 0;
+    u32 i;
+
+    d->KsoTried = 1;
+    (void)BwlWrite8(Dev, F1_SLEEPCSR, SLEEPCSR_KSO);
+    Dev->Ops->delay_us(Dev->Ctx, 2000);
+    for (i = 0; i < 200; i++) {
+        if (BwlRead8(Dev, F1_SLEEPCSR, &v) == 0 &&
+            (v & (SLEEPCSR_KSO | SLEEPCSR_DEVON)) == (SLEEPCSR_KSO | SLEEPCSR_DEVON)) {
+            break;
+        }
+        Dev->Ops->delay_us(Dev->Ctx, 1000);
+        (void)BwlWrite8(Dev, F1_SLEEPCSR, SLEEPCSR_KSO);
+    }
+    d->KsoSleepCsr = v;
+    if (BwlWrite8(Dev, F1_CHIPCLKCSR, CLKCSR_HT_AVAIL_REQ)) {
+        return 0;
+    }
+    for (i = 0; i < 1000; i++) {
+        if (BwlRead8(Dev, F1_CHIPCLKCSR, &clk) == 0 && CLK_HTAV(clk)) {
+            break;
+        }
+        Dev->Ops->delay_us(Dev->Ctx, 1000);
+    }
+    d->KsoClk = clk;
+    if (!CLK_HTAV(clk)) {
+        return 0;
+    }
+    d->KsoOk = 1;
+    Dev->ClkState = BWL_CLK_AVAIL;
+    return 1;
 }
 
 int
@@ -199,7 +273,10 @@ BwlStart(bwl_dev *Dev, u32 F2TimeoutMs)
     Dev->Step = "HT clock";
     BwlClkCtl(Dev, BWL_CLK_AVAIL);
     if (Dev->ClkState != BWL_CLK_AVAIL) {
-        return BWL_E_TIMEOUT;
+        Snapshot(Dev);
+        if (!KsoWake(Dev)) {
+            return BWL_E_TIMEOUT;
+        }
     }
     if (BwlRead8(Dev, F1_CHIPCLKCSR, &clk) ||
         BwlWrite8(Dev, F1_CHIPCLKCSR, (u8)(clk | CLKCSR_FORCE_HT))) {
