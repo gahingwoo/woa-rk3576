@@ -70,7 +70,7 @@ Windows 会完成初始设置（不联网也能完成），进入桌面，右下
 第一次启动后：
 
 - 按[故障排查](troubleshooting.zh-CN.md#每次启动后时间都不对)设置时钟（泰山派 3M）；
-- 安装[驱动包](https://github.com/gahingwoo/woa-rk3576/releases/tag/0.5.0) `rk3576-drivers-arm64-0.5.0.zip`：运行 `install.cmd /online <板子>`，然后重启。它包含全部驱动，GPU 驱动也在内（见[驱动包](../tools/rk3576-drivers/README.zh-CN.md)）。
+- 安装[驱动包](https://github.com/gahingwoo/woa-rk3576/releases/tag/0.6.0) `rk3576-drivers-arm64-0.6.0.zip`：运行 `install.cmd /online <板子>`，然后重启。它包含全部驱动，GPU 驱动也在内（见[驱动包](../tools/rk3576-drivers/README.zh-CN.md)）。
 
 `tools/woa-deploy/add-drivers.cmd` 可以在 WinPE 下给已安装的系统添加或更新驱动，不会清除任何东西。其他方法见[驱动](drivers.zh-CN.md)。
 

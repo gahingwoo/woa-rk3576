@@ -106,7 +106,7 @@ After the first boot:
 
 - set the clock up as in [troubleshooting](troubleshooting.md#the-clock-is-wrong-after-every-boot)
   (TaishanPi 3M);
-- install the [driver package](https://github.com/gahingwoo/woa-rk3576/releases/tag/0.5.0) `rk3576-drivers-arm64-0.5.0.zip`:
+- install the [driver package](https://github.com/gahingwoo/woa-rk3576/releases/tag/0.6.0) `rk3576-drivers-arm64-0.6.0.zip`:
   `install.cmd /online <board>`, then restart. It has every driver,
   the GPU's included ([driver package](../tools/rk3576-drivers/README.md)).
 
