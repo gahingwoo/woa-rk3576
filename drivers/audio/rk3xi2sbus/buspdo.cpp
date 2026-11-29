@@ -179,17 +179,6 @@ Bus_CreatePdo(
         //
         WdfDeviceInitSetDeviceType(DeviceInit, FILE_DEVICE_BUS_EXTENDER);
 
-        //Provide InstanceId
-        status = RtlUnicodeStringPrintf(&deviceId, L"00000000");
-        if (!NT_SUCCESS(status)) {
-            return status;
-        }
-
-        status = WdfPdoInitAssignInstanceID(DeviceInit, &deviceId);
-        if (!NT_SUCCESS(status)) {
-            return status;
-        }
-
         //
         // Provide DeviceID, HardwareIDs, CompatibleIDs
         status = RtlUnicodeStringPrintf(&deviceId, L"CSAUDIO\\RK&CLTR");
@@ -224,7 +213,20 @@ Bus_CreatePdo(
         }
     }
 
-    status = RtlUnicodeStringPrintf(&buffer, L"0");
+    //
+    // The instance ID: the SAI's MMIO base, e.g. CSAUDIO\RK&CLTR\27D40000.
+    // Every SAI has one bus device and one child, all with the same device
+    // ID, and the child reports UniqueID: an instance ID of "0" for every
+    // child made the second one to enumerate a clash, which PnP renamed with
+    // a parent prefix, and which SAI came second changed from boot to boot.
+    // A driver update then marked the IDs present at the time, and after the
+    // restart the other SAI came up under an ID still bound to the old
+    // driver (CM5-IO, Windows 11, 0.6.0: the HDMI SAI kept csaudiork3x
+    // 1.0.0.5). The MMIO base is fixed per SAI and known here: the child is
+    // made after PrepareHardware mapped it.
+    //
+    status = RtlUnicodeStringPrintf(&buffer, L"%08llX",
+        (ULONGLONG)Desc->FdoContext->m_MMIO.PhysAddr.QuadPart);
     if (!NT_SUCCESS(status)) {
         return status;
     }
