@@ -666,7 +666,10 @@ if ($null -eq $pnpBad) {
         # cut after the hardware ID: the rest can hold serial numbers
         $hid = (([string]$d.instanceId -split '\\')[0..1]) -join '\'
         $ok = $false
-        foreach ($a in @($M.devmgrAllow)) { if ($a -and $hid -like "$($a.id)*") { $ok = $true } }
+        # "code": only with that problem code (28: no driver installed), as
+        # the self-test's known list; a driver that is there and fails is
+        # still a problem.
+        foreach ($a in @($M.devmgrAllow)) { if ($a -and $hid -like "$($a.id)*" -and (-not $a.code -or [int]$d.code -eq [int]$a.code)) { $ok = $true } }
         if ($ok) { $allowedSeen += $hid } else { $left += "$($d.name) [$hid] code $($d.code)" }
     }
     $exp = '0'

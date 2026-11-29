@@ -90,7 +90,7 @@ FAIL）、`"optional"`（缺失为 SKIP，用于不一定装配或不一定开�
 
 | | 泰山派 3M | CM5-IO | ROCK 4D |
 |---|---|---|---|
-| 设备管理器白名单 | EC20 的接口 4（`USB\VID_2C7C&PID_0125&MI_04`） | 无 | AIC8800D80 USB Wi-Fi（`USB\VID_A69C`） |
+| 设备管理器白名单 | EC20 的接口 4（`USB\VID_2C7C&PID_0125&MI_04`）；没有驱动的 Wi-Fi SDIO 功能 2、3（`SD\VID_02D0&PID_A9BF&FN_2`、`FN_3`） | 没有驱动的 Wi-Fi SDIO 功能 2、3（`SD\VID_02D0&PID_AAE8&FN_2`、`FN_3`） | AIC8800D80 USB Wi-Fi（`USB\VID_A69C`） |
 | GPU 频率 | 702 MHz | 594 MHz | 594 MHz |
 | 模拟音频 | 必需 | 可选（ES8388 在分支 `cm5io-parity` 上） | 必需 |
 | Wi-Fi / 蓝牙 | 可选 / 必需 | N-A | N-A（USB 模块，23H2 下没有驱动） |

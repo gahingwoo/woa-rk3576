@@ -46,6 +46,11 @@
     "instanceId": "USB\\VID_2C7C&PID_0125&MI_04\\7&123&0&0004",
     "name": "EC20 interface",
     "code": 28
+   },
+   {
+    "instanceId": "SD\\VID_02D0&PID_A9BF&FN_2\\3&1A2B3C4D&0&0",
+    "name": "Generic SDIO Device",
+    "code": 28
    }
   ],
   "gpu": {

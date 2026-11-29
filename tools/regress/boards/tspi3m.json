@@ -6,6 +6,7 @@
   "dtCompatible": "lckfb,tspi-3m-rk3576",
   "cpu": { "count": 8, "minMHz": 1600, "note": "CPU Maximum Frequency setup option: 1608 MHz default, about 2200 with Max" },
   "devmgrAllow": [
+    { "id": "SD\\VID_02D0&PID_A9BF&FN_[23]", "code": 28, "why": "BCM43456 SDIO functions 2 and 3: bcmwlwdi binds function 1 only, nothing binds these (Maskrom Studio self-test known list, every Windows build)" },
     { "id": "USB\\VID_2C7C&PID_0125&MI_04", "why": "Quectel EC20 interface 4 has no driver in QMI mode (Maskrom Studio self-test whitelist)" },
     { "id": "USB\\VID_2C7C&PID_0125&MI_00", "why": "Quectel EC20 DM port (FF/FF/FF) in QMI and MBIM mode: ec20-ports.inf 2.0 binds only FF/00/00" },
     { "id": "USB\\VID_2C7C&PID_0125&MI_02", "why": "Quectel EC20 DM port in RNDIS mode (interfaces move up by two)" }
