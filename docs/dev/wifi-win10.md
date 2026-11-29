@@ -6,8 +6,12 @@ the Broadcom SDIO driver (TaishanPi 3M BCM43456, CM5-IO BCM43752) as a **WDI
 miniport**, built from the same sources.
 
 Status: builds and is test-signed in CI (`wifi-win10-signed-arm64`). On the
-CM5-IO (BCM43752, Windows 10 19045) the adapter opens and scans; connect not
-tested yet. Not run on the TaishanPi 3M yet.
+CM5-IO (BCM43752, Windows 10 19045) it scans and connects to WPA2-PSK on
+2.4 GHz (DHCP, 64 MiB in about 20 s, 10 min stable, reconnects after a
+reboot and after disable/enable). 5 GHz joins fail with no ACK from the AP,
+also under Linux brcmfmac on the same board: not this driver. Windows 10
+does not join Wi-Fi on its own while Ethernet is up (WcmSvc
+fMinimizeConnections, default 1). Not run on the TaishanPi 3M yet.
 
 The firmware must get the HT clock request within a few ms of the CPU
 release: with a 50 ms pause the BCM43752 resets (every SDIO register reads
