@@ -80,7 +80,7 @@ def make_inputs(top, skip_sys=None, skip_gpu_file=None, skip_filter=False):
     return woa, gpu, npu
 
 
-def run(top, woa, gpu, npu, table=TABLE):
+def run(top, woa, gpu, npu, table=TABLE, driver_files=('bcmwlwdi=' + FIRMWARE,)):
     out = os.path.join(top, 'out')
     cmd = [sys.executable, '-I', ASSEMBLE, '--table', table,
            '--install', os.path.join(HERE, 'install.cmd'),
@@ -92,6 +92,8 @@ def run(top, woa, gpu, npu, table=TABLE):
            '--readme', os.path.join(HERE, 'README.md'),
            '--woa', woa, '--gpu', gpu, '--npu', npu,
            '--version', 'ci-test', '--source', 'package=test', '--out', out]
+    for f in driver_files:
+        cmd += ['--driver-file', f]
     return subprocess.run(cmd, capture_output=True, text=True), out
 
 
@@ -243,16 +245,32 @@ class Assemble(unittest.TestCase):
 
     def test_wifi_package(self):
         # bcmwlwdi: its lower filter is packed, the INF's KMDF 1.31 passes
-        # the Windows 10 check, and the folder has nothing else.
+        # the Windows 10 check, and the folder has the firmware script too
+        # (Maskrom Studio stages only driver folders and copies it from
+        # rk3576-drivers\bcmwl*\install-firmware.ps1), the same file as the
+        # root copy, both in SHA256SUMS.txt.
         with tempfile.TemporaryDirectory() as top:
             r, out = run(top, *make_inputs(top))
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            got = sorted(os.listdir(os.path.join(out, 'rk3576-drivers', 'drivers', 'bcmwlwdi')))
-            self.assertEqual(got, ['bcmwlwdi.cat', 'bcmwlwdi.inf', 'bcmwlwdi.sys', 'bwlsdflt.sys'])
+            root = os.path.join(out, 'rk3576-drivers')
+            got = sorted(os.listdir(os.path.join(root, 'drivers', 'bcmwlwdi')))
+            self.assertEqual(got, ['bcmwlwdi.cat', 'bcmwlwdi.inf', 'bcmwlwdi.sys', 'bwlsdflt.sys', 'install-firmware.ps1'])
+            with open(os.path.join(root, 'drivers', 'bcmwlwdi', 'install-firmware.ps1'), 'rb') as a, open(FIRMWARE, 'rb') as b:
+                self.assertEqual(a.read(), b.read())
+            self.assertTrue(os.path.isfile(os.path.join(root, 'install-firmware.ps1')))
+            sums = lines(os.path.join(root, 'SHA256SUMS.txt'))
+            for n in ('install-firmware.ps1', 'drivers/bcmwlwdi/install-firmware.ps1'):
+                self.assertTrue(any(l.endswith('  ' + n) for l in sums), n)
             with open(os.path.join(out, 'rk3576-drivers', 'manifest.json')) as f:
                 m = {d['dir']: d for d in json.load(f)['drivers']}
             self.assertEqual(m['bcmwlwdi']['builds'], [19041, 21999])
             self.assertEqual(m['bcmwlwdi']['default'], ['tspi3m', 'cm5io'])
+
+    def test_driver_file_needs_a_table_dir(self):
+        with tempfile.TemporaryDirectory() as top:
+            r, _ = run(top, *make_inputs(top), driver_files=('nosuch=' + FIRMWARE,))
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn('nosuch is not in the table', r.stdout)
 
     def test_wifi_without_filter_fails(self):
         with tempfile.TemporaryDirectory() as top:

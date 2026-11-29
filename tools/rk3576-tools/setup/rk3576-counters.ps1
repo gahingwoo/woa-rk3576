@@ -17,8 +17,9 @@
 #   rk3576-counters.ps1 -Remove   unregister what this script registered
 #
 # State: HKLM\SOFTWARE\RK3576\Counters (<service> = the manifest
-# registered, <service>Guid = its provider GUID). Log:
-# %ProgramData%\RK3576\counters.log.
+# registered, <service>Guid = its provider GUID), always in the 64-bit
+# registry view; a state an x86 PowerShell left in WOW6432Node is moved
+# there. Log: %ProgramData%\RK3576\counters.log.
 #
 # Copyright (c) 2026 Ga Hing Woo <gahing@gahingwoo.com>
 # SPDX-License-Identifier: GPL-2.0-only
@@ -41,8 +42,31 @@ $providers = @(
     @{ Service = 'rknpu';    Manifest = 'rknpu.man' },
     @{ Service = 'maliwddm'; Manifest = 'maliwddm.man' }
 )
-$state = 'HKLM:\SOFTWARE\RK3576\Counters'
-$v2 = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Perflib\_V2Providers'
+# HKLM\SOFTWARE through the 64-bit view: the x86 powershell.exe would see
+# (and write) WOW6432Node instead.
+$Hklm = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry64')
+$state = 'SOFTWARE\RK3576\Counters'
+$oldState = 'SOFTWARE\WOW6432Node\RK3576\Counters'
+$v2 = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Perflib\_V2Providers'
+function Get-State([string]$name) {
+    $k = $Hklm.OpenSubKey($state)
+    if (-not $k) { return $null }
+    try { return $k.GetValue($name, $null) } finally { $k.Close() }
+}
+function Set-State([string]$name, [string]$value) {
+    $k = $Hklm.CreateSubKey($state)
+    try { $k.SetValue($name, $value, [Microsoft.Win32.RegistryValueKind]::String) } finally { $k.Close() }
+}
+function Remove-State([string[]]$names) {
+    $k = $Hklm.OpenSubKey($state, $true)
+    if (-not $k) { return }
+    try { foreach ($n in $names) { $k.DeleteValue($n, $false) } } finally { $k.Close() }
+}
+function Test-Hklm([string]$sub) {
+    $k = $Hklm.OpenSubKey($sub)
+    if ($k) { $k.Close(); return $true }
+    return $false
+}
 $logDir = Join-Path $env:ProgramData 'RK3576'
 $log = Join-Path $logDir 'counters.log'
 
@@ -74,19 +98,36 @@ function Unregister([string]$guid) {
     Say "  unlodctr /g:$guid -> $LASTEXITCODE $o"
 }
 
-if (-not (Test-Path $state)) { New-Item -Path $state -Force | Out-Null }
+# A state written by an earlier version from the x86 powershell.exe of
+# Windows 10 on Arm: into the 64-bit view, values already there win.
+$old = $Hklm.OpenSubKey($oldState)
+if ($old) {
+    try {
+        foreach ($n in $old.GetValueNames()) {
+            if ($null -eq (Get-State $n)) { Set-State $n ([string]$old.GetValue($n)) }
+        }
+    } finally { $old.Close() }
+    try { $Hklm.DeleteSubKeyTree($oldState, $false) } catch { }
+    $o = $Hklm.OpenSubKey('SOFTWARE\WOW6432Node\RK3576')
+    if ($o) {
+        $empty = ($o.SubKeyCount -eq 0 -and $o.ValueCount -eq 0); $o.Close()
+        if ($empty) { try { $Hklm.DeleteSubKey('SOFTWARE\WOW6432Node\RK3576', $false) } catch { } }
+    }
+    Say "state moved from HKLM\$oldState to HKLM\$state"
+}
+$k = $Hklm.CreateSubKey($state); $k.Close()
 $rc = 0
 foreach ($pv in $providers) {
     $svc = $pv.Service
-    $prevMan = (Get-ItemProperty -Path $state -Name $svc -ErrorAction SilentlyContinue).$svc
-    $prevGuid = (Get-ItemProperty -Path $state -Name "${svc}Guid" -ErrorAction SilentlyContinue)."${svc}Guid"
+    $prevMan = Get-State $svc
+    $prevGuid = Get-State "${svc}Guid"
 
     if ($Remove) {
         if ($prevGuid) {
             Say "${svc}: removing $prevGuid"
             Unregister $prevGuid
         }
-        Remove-ItemProperty -Path $state -Name $svc, "${svc}Guid" -ErrorAction SilentlyContinue
+        Remove-State $svc, "${svc}Guid"
         continue
     }
 
@@ -98,13 +139,13 @@ foreach ($pv in $providers) {
         # the package that was registered is gone: so is its registration
         if ($prevGuid -and $prevMan -and -not (Test-Path (Seen $prevMan))) {
             Unregister $prevGuid
-            Remove-ItemProperty -Path $state -Name $svc, "${svc}Guid" -ErrorAction SilentlyContinue
+            Remove-State $svc, "${svc}Guid"
         }
         continue
     }
     $guid = ManifestGuid (Seen $man)
     if (-not $guid) { $rc = 1; continue }
-    $registered = Test-Path (Join-Path $v2 $guid)
+    $registered = Test-Hklm "$v2\$guid"
     if (-not $Force -and $prevMan -eq $man -and $registered) {
         Say "${svc}: $man already registered"
         continue
@@ -116,8 +157,8 @@ foreach ($pv in $providers) {
     $e = $LASTEXITCODE
     Say "  lodctr /m:$man $dir -> $e $o"
     if ($e -ne 0) { $rc = 1; continue }
-    Set-ItemProperty -Path $state -Name $svc -Value $man
-    Set-ItemProperty -Path $state -Name "${svc}Guid" -Value $guid
+    Set-State $svc $man
+    Set-State "${svc}Guid" $guid
 }
 
 # At start, as SYSTEM: an NPU turned on in the firmware after the install

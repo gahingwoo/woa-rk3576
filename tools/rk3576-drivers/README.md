@@ -83,8 +83,12 @@ Otherwise run it after the first boot, as administrator, then restart:
     powershell -ExecutionPolicy Bypass -File install-firmware.ps1 -Chip 43456   (TaishanPi 3M)
     powershell -ExecutionPolicy Bypass -File install-firmware.ps1 -Chip 43752   (CM5-IO)
 
-On Windows 10 on Arm start it from a native (ARM64) PowerShell, or let the
-script find `Sysnative` itself; an x86 one writes to `SysWOW64`.
+Windows PowerShell is x86 on Windows 10 on Arm; the script then writes
+through `Sysnative`, so the files reach the real `System32`.
+
+A copy is in `drivers\bcmwlwdi` too, for tools that stage only the driver
+folders (Maskrom Studio's first boot runs it from there). The INF does not
+list it, so the catalog and DISM or pnputil ignore it.
 
 ## Windows 10 board check (ROCK 4D)
 

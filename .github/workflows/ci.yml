@@ -753,6 +753,49 @@ jobs:
           if ($mp -match 'RK3576\\npu\\bin') { $left += 'Path entry' }
           if ($left) { throw "left after uninstall: $($left -join ', ')" }
           Write-Host 'uninstall removed everything'
+      - name: Install and uninstall from an x86 PowerShell (the Windows 10 on Arm case)
+        shell: pwsh
+        run: |
+          # Windows 10 on Arm has only the x86 powershell.exe: WOW64 gives it
+          # Program Files (x86), SysWOW64 and the WOW6432Node view of
+          # HKLM\SOFTWARE. SysWOW64's powershell.exe on this x64 runner is the
+          # same situation. Everything must land in the native places, and a
+          # counter state an earlier version left in WOW6432Node is moved.
+          $ps86 = Join-Path $env:SystemRoot 'SysWOW64\WindowsPowerShell\v1.0\powershell.exe'
+          $hklm = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry64')
+          $k = $hklm.CreateSubKey('SOFTWARE\WOW6432Node\RK3576\Counters'); $k.SetValue('seed', 'from x86'); $k.Close()
+          $src = (Resolve-Path test\rk3576-tools\RK3576).Path
+          & $ps86 -NoProfile -ExecutionPolicy Bypass -Command '[IntPtr]::Size; $env:PROCESSOR_ARCHITEW6432'
+          & $ps86 -NoProfile -ExecutionPolicy Bypass -File "$src\setup\rk3576-setup.ps1" -Action Install -Source $src -NoStart
+          if ($LASTEXITCODE -ne 0) { Get-Content "$env:ProgramData\RK3576\setup.log"; throw "x86 install exited $LASTEXITCODE" }
+          Get-Content "$env:ProgramData\RK3576\setup.log"
+          Get-Content "$env:ProgramData\RK3576\counters.log"
+          $dir = Join-Path $env:ProgramW6432 'RK3576'
+          if (-not (Test-Path (Join-Path $dir 'rk-monitor.exe'))) { throw "no $dir" }
+          if (Test-Path (Join-Path ${env:ProgramFiles(x86)} 'RK3576')) { throw 'files in Program Files (x86)' }
+          $b = $hklm.OpenSubKey('SOFTWARE\RK3576')
+          if (-not $b -or -not $b.GetValue('InstallDir')) { throw 'no InstallDir in the 64-bit view' }
+          $b.Close()
+          $c = $hklm.OpenSubKey('SOFTWARE\RK3576\Counters')
+          if (-not $c -or $c.GetValue('seed') -ne 'from x86') { throw 'the WOW6432Node counter state was not moved' }
+          $c.Close()
+          if ($hklm.OpenSubKey('SOFTWARE\WOW6432Node\RK3576')) { throw 'WOW6432Node\RK3576 left' }
+          if ((Get-ItemProperty 'HKLM:\SOFTWARE\RK3576\Monitor').AutostartTask -ne 1) { throw 'AutostartTask (64-bit view)' }
+          if (-not (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\RK3576Tools').UninstallString) { throw 'ARP (64-bit view)' }
+          if ($hklm.OpenSubKey('SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\RK3576Tools')) { throw 'ARP in WOW6432Node' }
+          $mp = $hklm.OpenSubKey('SYSTEM\CurrentControlSet\Control\Session Manager\Environment').GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+          if ($mp -notmatch 'RK3576\\npu\\bin') { throw 'no Path entry' }
+          Copy-Item "$dir\setup\rk3576-setup.ps1" "$env:RUNNER_TEMP\rk3576-setup-x86.ps1"
+          & $ps86 -NoProfile -ExecutionPolicy Bypass -File "$env:RUNNER_TEMP\rk3576-setup-x86.ps1" -Action Uninstall
+          if ($LASTEXITCODE -ne 0) { throw "x86 uninstall exited $LASTEXITCODE" }
+          $left = @()
+          foreach ($x in $dir, 'HKLM:\SOFTWARE\RK3576', 'HKLM:\SOFTWARE\WOW6432Node\RK3576',
+                         'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\RK3576Tools') {
+            if (Test-Path $x) { $left += $x }
+          }
+          if (Get-ScheduledTask -TaskPath '\RK3576\' -ErrorAction SilentlyContinue) { $left += 'task' }
+          if ($left) { throw "left after the x86 uninstall: $($left -join ', ')" }
+          Write-Host 'x86 PowerShell: native Program Files and 64-bit registry view'
       - name: Offline install into a stand-in Windows root
         shell: pwsh
         run: |

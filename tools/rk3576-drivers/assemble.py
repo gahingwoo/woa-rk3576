@@ -205,6 +205,9 @@ def main():
     ap.add_argument('--readme', action='append', default=[])
     ap.add_argument('--script', action='append', default=[],
                     help='a file for the package root next to install.cmd (install-online.ps1, mark-reinstall.ps1)')
+    ap.add_argument('--driver-file', action='append', default=[], metavar='DIR=PATH',
+                    help='a file into drivers/DIR too, next to its INF (install-firmware.ps1 for bcmwlwdi: '
+                         'Maskrom Studio stages only the driver folders); not listed in the INF, so not in its catalog')
     ap.add_argument('--woa', required=True)
     ap.add_argument('--gpu', required=True)
     ap.add_argument('--npu', required=True)
@@ -272,6 +275,20 @@ def main():
                         problems.append(msg)
                     else:
                         print(f'::warning::{msg}')
+    for spec in a.driver_file:
+        d, eq, path = spec.partition('=')
+        if not eq or not d or not path:
+            problems.append(f'--driver-file {spec}: want DIR=PATH')
+        elif not any(r['dir'] == d for r in rows):
+            problems.append(f'--driver-file {spec}: {d} is not in the table')
+        elif not os.path.isfile(path):
+            problems.append(f'--driver-file {spec}: no file {path}')
+        elif not os.path.isdir(os.path.join(drv, d)):
+            pass  # its folder is missing: already a problem above
+        elif os.path.basename(path).lower() in {f.lower() for f in os.listdir(os.path.join(drv, d))}:
+            problems.append(f'--driver-file {spec}: drivers/{d} already has {os.path.basename(path)}')
+        else:
+            shutil.copy2(path, os.path.join(drv, d, os.path.basename(path)))
     if problems:
         for p in problems:
             print(f'::error::{p}')
