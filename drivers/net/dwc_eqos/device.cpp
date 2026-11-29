@@ -175,17 +175,13 @@ DeviceReset(_Inout_ MacRegisters* regs, _In_reads_(6) UINT8 const* mac0)
 
     Write32(&regs->Dma_Mode, 1); // Software reset.
 
-#if DWC_EQOS_NETCX20
-    // The loop below counted down from 0 (retry -= 1), so it gave up only
-    // after 2^32 - 1000 polls of 20 us, about a day: a reset that does not
-    // finish (the SWR needs every MAC clock domain running, the PHY's RX
-    // clock included) hung PrepareHardware and with it the PnP thread
-    // instead of failing the start. Windows 10 build: count up, and say how
-    // long the reset took on the debugger.
+    // This loop counted down from 0 (retry -= 1), so it gave up only after
+    // 2^32 - 1000 polls of 20 us, about a day: a reset that does not finish
+    // (the SWR needs every MAC clock domain running, the PHY's RX clock
+    // included) hung PrepareHardware and with it the PnP thread instead of
+    // failing the start. Both builds count up; the Windows 10 build also
+    // says how long the reset took on the debugger.
     for (unsigned retry = 0; retry != 1000; retry += 1)
-#else
-    for (unsigned retry = 0; retry != 1000; retry -= 1)
-#endif
     {
         KeStallExecutionProcessor(20);
         auto const dmaMode = Read32(&regs->Dma_Mode);
