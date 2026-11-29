@@ -333,12 +333,23 @@ BwlSdioCoreWrite(bwl_dev *Dev, u32 Reg, u32 Val)
     return BwlWrite32(Dev, c->Base + Reg, Val);
 }
 
+/* Microseconds since the CPU release (BwlDownload), 0 without a clock. */
+u32
+BwlSinceRelease(bwl_dev *Dev)
+{
+    if (Dev->Ops->now_us == NULL) {
+        return 0;
+    }
+    return Dev->Ops->now_us(Dev->Ctx) - Dev->Start.T0;
+}
+
 /* bwfm_sdio_htclk */
 static void
 HtClk(bwl_dev *Dev, int On)
 {
     u8 req, clk = 0;
     u32 i;
+    int diag;
 
     if (Dev->SrEnabled) {
         Dev->ClkState = On ? BWL_CLK_AVAIL : BWL_CLK_SDONLY;
@@ -350,12 +361,27 @@ HtClk(bwl_dev *Dev, int On)
         return;
     }
     req = (u8)(Dev->AlpOnly ? CLKCSR_ALP_AVAIL_REQ : CLKCSR_HT_AVAIL_REQ);
+    /* the first HT request after the firmware started: BwlStart's record */
+    diag = Dev->FwRunning && !Dev->AlpOnly && !Dev->Start.ReqSeen;
+    if (diag) {
+        Dev->Start.ReqSeen = 1;
+        Dev->Start.ReqUs = BwlSinceRelease(Dev);
+    }
     if (BwlWrite8(Dev, F1_CHIPCLKCSR, req)) {
         return;
     }
     for (i = 0; i < 5000; i++) {
         if (BwlRead8(Dev, F1_CHIPCLKCSR, &clk)) {
             return;
+        }
+        if (diag) {
+            if (i == 0) {
+                Dev->Start.ClkReq = clk;
+            } else if (clk != Dev->Start.ClkReq && Dev->Start.ChangeUs == 0) {
+                Dev->Start.ChangeUs = BwlSinceRelease(Dev);
+                Dev->Start.ChangeVal = clk;
+            }
+            Dev->Start.ClkLast = clk;
         }
         if (CLK_AV(clk, Dev->AlpOnly)) {
             Dev->ClkState = BWL_CLK_AVAIL;
