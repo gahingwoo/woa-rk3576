@@ -19,7 +19,7 @@ env:
   # win/mkpkg.sh packages them) from woa-rk3576-npu at this commit (its
   # main), built with the same llvm-mingw pin as that repository's CI.
   NPU_REPO: 'gahingwoo/woa-rk3576-npu'
-  NPU_REF: '7cdd81c4d082db09f664c361ba7541df0181cd55'
+  NPU_REF: 'fa0090e815fb9df70d016b1368f1e53bb375ecc6'
   LLVM_MINGW_TAG: '20261020'
   LLVM_MINGW_SHA256: '55064b60b991a1e1e8090b8c2f84e82b22cfe5903d12c159d65064cf5e8ae335'
 
