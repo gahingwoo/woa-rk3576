@@ -41,7 +41,10 @@ BwlNvramConvert(const u8 *Src, u32 SrcLen, u8 *Dst, u32 DstCap)
         if (skip) {
             continue;
         }
-        if (c == '#' && count == 0) {
+        /* A '#' starts a comment, also after a value: brcmfmac's parser
+         * (firmware.c, is_nvram_char) ends the value there, so
+         * "txwbpapden=0 # 0:NBPAPD" goes down as "txwbpapden=0 ". */
+        if (c == '#') {
             skip = 1;
             continue;
         }

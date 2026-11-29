@@ -67,6 +67,14 @@ test_nvram(void)
     CHECK_EQ((tok >> 16) & 0xFFFF, (~(padded / 4)) & 0xFFFF);
     CHECK_EQ(BwlNvramConvert((const u8 *)src, sizeof(src) - 1, out, 10), BWL_E_SPACE);
     CHECK_EQ(BwlNvramConvert((const u8 *)"#only\n\n", 7, out, sizeof(out)), BWL_E_FORMAT);
+    /* as brcmfmac: a '#' after a value ends it (the 43752 file has one) */
+    {
+        static const char in[] = "txwbpapden=0 # 0:NBPAPD 1:WBPAPD\nb=2\n";
+        static const unsigned char exp[] = "txwbpapden=0 \0b=2\0";
+
+        CHECK(BwlNvramConvert((const u8 *)in, sizeof(in) - 1, out, sizeof(out)) > 0);
+        CHECK(memcmp(out, exp, sizeof(exp) - 1) == 0);
+    }
 }
 
 /*
