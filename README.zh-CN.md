@@ -49,7 +49,7 @@ Windows 11 23H2（22631）。板测：在该板上实际跑通。仅 CI：CI 能
 
 ## 正式版
 
-[0.5.0 正式版](https://github.com/gahingwoo/woa-rk3576/releases/tag/0.5.0)包含 WinPE 映像（`woa-rk3576-winpe-0.5.0.img.xz`）、三块板共用的驱动包（`rk3576-drivers-arm64-0.5.0.zip`，带 `install.cmd`）、工具包（`rk3576-tools-arm64-0.5.0.zip`）和 `SHA256SUMS.txt`。配合 edk2-rk3576 0.5.0 固件使用。
+[0.6.0 正式版](https://github.com/gahingwoo/woa-rk3576/releases/tag/0.6.0)包含 WinPE 映像（`woa-rk3576-winpe-0.6.0.img.xz`）、三块板共用的驱动包（`rk3576-drivers-arm64-0.6.0.zip`，带 `install.cmd`）、工具包（`rk3576-tools-arm64-0.6.0.zip`）和 `SHA256SUMS.txt`。配合 edk2-rk3576 0.6.0 固件使用。
 
 [`ci`](https://github.com/gahingwoo/woa-rk3576/releases/tag/ci) 预发布版是 `main` 最近一次成功构建的 WinPE 映像（`woa-rk3576-winpe-ci-<sha>.img.xz`）。每次构建成功都会替换它，整体没有测试过。除非需要只在 `main` 上的改动，否则请用正式版。Maskrom Studio 的 CI 档用的就是它。
 

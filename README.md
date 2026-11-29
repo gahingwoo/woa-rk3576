@@ -64,11 +64,11 @@ Each result is from one board. Details: [features](docs/features.md).
 
 ## Releases
 
-[Release 0.5.0](https://github.com/gahingwoo/woa-rk3576/releases/tag/0.5.0)
-carries the WinPE image (`woa-rk3576-winpe-0.5.0.img.xz`), one driver
-package for all three boards (`rk3576-drivers-arm64-0.5.0.zip`, with
-`install.cmd`), the tools (`rk3576-tools-arm64-0.5.0.zip`) and
-`SHA256SUMS.txt`. Use it with firmware edk2-rk3576 0.5.0.
+[Release 0.6.0](https://github.com/gahingwoo/woa-rk3576/releases/tag/0.6.0)
+carries the WinPE image (`woa-rk3576-winpe-0.6.0.img.xz`), one driver
+package for all three boards (`rk3576-drivers-arm64-0.6.0.zip`, with
+`install.cmd`), the tools (`rk3576-tools-arm64-0.6.0.zip`) and
+`SHA256SUMS.txt`. Use it with firmware edk2-rk3576 0.6.0.
 
 The [`ci`](https://github.com/gahingwoo/woa-rk3576/releases/tag/ci)
 pre-release holds the WinPE image of the latest successful build of `main`
