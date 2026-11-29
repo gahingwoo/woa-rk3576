@@ -51,6 +51,9 @@ $ErrorActionPreference = 'Stop'
 # them. On Windows 11 (Arm64 PowerShell) both are what they always were.
 if ([IntPtr]::Size -eq 4 -and $env:PROCESSOR_ARCHITEW6432 -and $env:ProgramW6432) { $env:ProgramFiles = $env:ProgramW6432 }
 $Hklm     = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry64')
+# The native reg.exe (Sysnative from a 32-bit process): it loads and edits
+# hives with no WOW64 view in between.
+$Reg      = Join-Path $env:SystemRoot $(if ([IntPtr]::Size -eq 4 -and $env:PROCESSOR_ARCHITEW6432) { 'Sysnative\reg.exe' } else { 'System32\reg.exe' })
 $Dir      = Join-Path $env:ProgramFiles 'RK3576'
 $RunKey   = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Run'
 $RunName  = 'RK3576 Monitor'
@@ -125,13 +128,13 @@ function Remove-PathEntry([string]$PathValue, [string]$Entry) {
 }
 
 function Get-MachinePath {
-    $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($EnvKey)
+    $key = $Hklm.OpenSubKey($EnvKey)
     try { return [string]$key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) }
     finally { $key.Close() }
 }
 
 function Set-MachinePath([string]$v) {
-    $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey($EnvKey, $true)
+    $key = $Hklm.OpenSubKey($EnvKey, $true)
     try { $key.SetValue('Path', $v, [Microsoft.Win32.RegistryValueKind]::ExpandString) } finally { $key.Close() }
     # Explorer reads the new Path, so the next console started from it has it
     try {
@@ -371,18 +374,21 @@ function Remove-UserState {
         Remove-ItemProperty -Path "$root\Software\Microsoft\Windows\CurrentVersion\Run" -Name $RunName -ErrorAction SilentlyContinue
         $done[$u.PSChildName] = $true
     }
-    $plist = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList'
-    foreach ($p in Get-ChildItem $plist -ErrorAction SilentlyContinue) {
-        $sid = $p.PSChildName
+    $plist = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList'
+    $pk = $Hklm.OpenSubKey($plist)
+    $sids = if ($pk) { try { @($pk.GetSubKeyNames()) } finally { $pk.Close() } } else { @() }
+    foreach ($sid in $sids) {
         if ($sid -notmatch '^S-1-5-21-' -or $done[$sid]) { continue }
-        $hive = Join-Path ([Environment]::ExpandEnvironmentVariables((Get-ItemProperty $p.PSPath).ProfileImagePath)) 'NTUSER.DAT'
+        $pp = Get-HklmValue "$plist\$sid" ProfileImagePath
+        if (-not $pp) { continue }
+        $hive = Join-Path ([Environment]::ExpandEnvironmentVariables($pp)) 'NTUSER.DAT'
         if (-not (Test-Path $hive)) { continue }
-        & reg.exe load HKU\RK3576TMP "$hive" 2>&1 | Out-Null
+        & $Reg load HKU\RK3576TMP "$hive" 2>&1 | Out-Null
         if ($LASTEXITCODE -ne 0) { continue }
-        & reg.exe delete HKU\RK3576TMP\Software\RK3576 /f 2>&1 | Out-Null
-        & reg.exe delete HKU\RK3576TMP\Software\Microsoft\Windows\CurrentVersion\Run /v $RunName /f 2>&1 | Out-Null
+        & $Reg delete HKU\RK3576TMP\Software\RK3576 /f 2>&1 | Out-Null
+        & $Reg delete HKU\RK3576TMP\Software\Microsoft\Windows\CurrentVersion\Run /v $RunName /f 2>&1 | Out-Null
         [GC]::Collect()
-        & reg.exe unload HKU\RK3576TMP 2>&1 | Out-Null
+        & $Reg unload HKU\RK3576TMP 2>&1 | Out-Null
     }
     Say 'per-user settings removed'
 }
@@ -440,6 +446,9 @@ switch ($Action) {
         Remove-HklmValue $RunKey $RunName
         Remove-HklmKey $Base
         Remove-HklmKey $Arp
+        # what an earlier version wrote from the x86 powershell.exe of Windows 10 on Arm
+        Remove-HklmKey 'SOFTWARE\WOW6432Node\RK3576'
+        Remove-HklmKey 'SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\RK3576Tools'
         Remove-UserState
         if (Test-Path $Dir) { Remove-Item $Dir -Recurse -Force }
         Say 'removed'

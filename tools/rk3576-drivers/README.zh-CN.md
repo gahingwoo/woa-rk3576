@@ -64,7 +64,9 @@ Broadcom 固件不允许再分发，所以不在驱动包里。`install-firmware
     powershell -ExecutionPolicy Bypass -File install-firmware.ps1 -Chip 43456   （泰山派 3M）
     powershell -ExecutionPolicy Bypass -File install-firmware.ps1 -Chip 43752   （CM5-IO）
 
-在 Windows 10 on Arm 上请用原生（ARM64）PowerShell 运行，或让脚本自己找 `Sysnative`；x86 的 PowerShell 会写到 `SysWOW64`。
+Windows 10 on Arm 的 Windows PowerShell 是 x86 程序；这时脚本经 `Sysnative` 写入，文件会到真正的 `System32`。
+
+`drivers\bcmwlwdi` 里也有一份，给只暂存驱动文件夹的工具用（Maskrom Studio 的首次启动从那里运行它）。INF 没有列出它，所以目录文件、DISM 和 pnputil 都不管它。
 
 ## Windows 10 上板检查（ROCK 4D）
 

@@ -66,6 +66,8 @@ $BgEnvName = 'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'
 $BgTaskPath = '\RK3576\'
 $BgTaskName = 'Browser GPU'
 $BgStateKey = 'Registry::HKEY_LOCAL_MACHINE\SOFTWARE\RK3576\BrowserGpu'
+# The native reg.exe for loading hives (Sysnative from the x86 powershell.exe of Windows 10 on Arm).
+$BgReg = Join-Path $env:SystemRoot $(if ([IntPtr]::Size -eq 4 -and $env:PROCESSOR_ARCHITEW6432) { 'Sysnative\reg.exe' } else { 'System32\reg.exe' })
 $BgAbsent = '<absent>'
 # What version 1 set each policy to.
 $BgPolicyValue = 0
@@ -136,10 +138,11 @@ function Open-RegKey([string]$Path, [bool]$Writable = $false, [bool]$Create = $f
     if ($i -lt 0) { $hive = $p; $sub = '' } else { $hive = $p.Substring(0, $i); $sub = $p.Substring($i + 1) }
     switch ($hive.ToUpperInvariant()) {
         # the 64-bit view also from the x86 powershell.exe of Windows 10 on Arm
+        # (HKLM\SOFTWARE and parts of the classes are redirected there)
         'HKEY_LOCAL_MACHINE' { $root = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry64') }
-        'HKEY_CURRENT_USER' { $root = [Microsoft.Win32.Registry]::CurrentUser }
-        'HKEY_USERS' { $root = [Microsoft.Win32.Registry]::Users }
-        'HKEY_CLASSES_ROOT' { $root = [Microsoft.Win32.Registry]::ClassesRoot }
+        'HKEY_CURRENT_USER' { $root = [Microsoft.Win32.RegistryKey]::OpenBaseKey('CurrentUser', 'Registry64') }
+        'HKEY_USERS' { $root = [Microsoft.Win32.RegistryKey]::OpenBaseKey('Users', 'Registry64') }
+        'HKEY_CLASSES_ROOT' { $root = [Microsoft.Win32.RegistryKey]::OpenBaseKey('ClassesRoot', 'Registry64') }
         default { return $null }
     }
     if (-not $sub) { return $root }
@@ -400,11 +403,11 @@ function Get-SystemContext([bool]$LoadUnloadedHives = $false) {
                 $nt = Join-Path $pp 'NTUSER.DAT'
                 $uc = Join-Path $pp 'AppData\Local\Microsoft\Windows\UsrClass.dat'
                 if (Test-Path -LiteralPath $nt) {
-                    & reg.exe load "HKU\$tag" "$nt" 2>&1 | Out-Null
+                    & $BgReg load "HKU\$tag" "$nt" 2>&1 | Out-Null
                     if ($LASTEXITCODE -eq 0) { $u.Root = "Registry::HKEY_USERS\$tag"; $u.Temp += "HKU\$tag" }
                 }
                 if (Test-Path -LiteralPath $uc) {
-                    & reg.exe load "HKU\${tag}_C" "$uc" 2>&1 | Out-Null
+                    & $BgReg load "HKU\${tag}_C" "$uc" 2>&1 | Out-Null
                     if ($LASTEXITCODE -eq 0) { $u.Classes = "Registry::HKEY_USERS\${tag}_C"; $u.Temp += "HKU\${tag}_C" }
                 }
             }
@@ -437,7 +440,7 @@ function Close-Context($Context) {
         foreach ($h in $u.Temp) {
             [GC]::Collect()
             [GC]::WaitForPendingFinalizers()
-            & reg.exe unload $h 2>&1 | Out-Null
+            & $BgReg unload $h 2>&1 | Out-Null
         }
     }
 }

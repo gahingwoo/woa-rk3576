@@ -149,6 +149,7 @@ jobs:
             --script tools/rk3576-drivers/verify-bound.ps1 \
             --script tools/rk3576-drivers/win10-nvme.cmd \
             --script drivers/net/bcmwlsdio/install-firmware.ps1 \
+            --driver-file bcmwlwdi=drivers/net/bcmwlsdio/install-firmware.ps1 \
             --readme tools/rk3576-drivers/README.md \
             --readme tools/rk3576-drivers/README.zh-CN.md \
             --woa in/woa --gpu "$gpuin" --npu in/npu/rknpu-windows-arm64.zip \
@@ -192,10 +193,15 @@ jobs:
               by = [l.split('\t')[0] for l in open(f'boards/{b}-builds.txt') if l.strip()]
               assert by == [d['dir'] for d in m['drivers'] if b in d['default']], (b, by)
           # bcmwlwdi.inf installs bwlsdflt.sys below NDIS: both signed in the
-          # folder, nothing of the WiFiCx build (bcmwlsdio) next to them.
+          # folder, nothing of the WiFiCx build (bcmwlsdio) next to them. The
+          # firmware script is in the folder too (Maskrom Studio stages only
+          # driver folders and takes rk3576-drivers\bcmwl*\install-firmware.ps1),
+          # the same file as the root copy install.cmd runs.
           got = sorted(os.listdir('drivers/bcmwlwdi'))
-          assert got == ['bcmwlwdi.cat', 'bcmwlwdi.inf', 'bcmwlwdi.sys', 'bwlsdflt.sys'], got
-          assert os.path.isfile('install-firmware.ps1')
+          assert got == ['bcmwlwdi.cat', 'bcmwlwdi.inf', 'bcmwlwdi.sys', 'bwlsdflt.sys', 'install-firmware.ps1'], got
+          assert open('install-firmware.ps1', 'rb').read() == open('drivers/bcmwlwdi/install-firmware.ps1', 'rb').read()
+          sums = open('SHA256SUMS.txt').read()
+          assert '  drivers/bcmwlwdi/install-firmware.ps1\n' in sums and '  install-firmware.ps1\n' in sums
           print('manifest and board lists agree')
           PY
 
