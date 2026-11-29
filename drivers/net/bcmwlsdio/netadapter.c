@@ -572,3 +572,23 @@ BwlNetStart(_In_ PBWL_DEVICE_CONTEXT Ctx)
     NetAdapterSetReceiveFilterCapabilities(Ctx->Adapter, &filter);
     return NetAdapterStart(Ctx->Adapter);
 }
+
+/* WDI's data path has peers; NetAdapterCx has none. */
+VOID
+BwlNetPeerUp(_In_ PBWL_DEVICE_CONTEXT Ctx, _In_reads_(6) const UCHAR *Bssid)
+{
+    UNREFERENCED_PARAMETER(Ctx);
+    UNREFERENCED_PARAMETER(Bssid);
+}
+
+VOID
+BwlNetPeerDown(_In_ PBWL_DEVICE_CONTEXT Ctx)
+{
+    UNREFERENCED_PARAMETER(Ctx);
+}
+
+VOID
+BwlNetPutCounters(_In_ PBWL_DEVICE_CONTEXT Ctx)
+{
+    UNREFERENCED_PARAMETER(Ctx);
+}

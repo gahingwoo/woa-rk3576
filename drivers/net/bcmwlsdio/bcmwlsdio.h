@@ -196,6 +196,11 @@ BOOLEAN BwlNetTxPump(_In_ PBWL_DEVICE_CONTEXT Ctx);
 /* Before a pairwise key: let what Windows queued (message 4) leave first. */
 VOID BwlNetTxDrain(_In_ PBWL_DEVICE_CONTEXT Ctx, _In_ ULONG MaxMs);
 VOID BwlNetFlush(_In_ PBWL_DEVICE_CONTEXT Ctx);
+/* WDI only (no-ops under WiFiCx): the AP's peer on the data path, made
+ * when the association succeeds and gone with it; the TAL's counters. */
+VOID BwlNetPeerUp(_In_ PBWL_DEVICE_CONTEXT Ctx, _In_reads_(6) const UCHAR *Bssid);
+VOID BwlNetPeerDown(_In_ PBWL_DEVICE_CONTEXT Ctx);
+VOID BwlNetPutCounters(_In_ PBWL_DEVICE_CONTEXT Ctx);
 extern const bwl_net_ops BwlNetOps;
 
 /* wificx.cpp: the WiFiCx front end (stage 3) */

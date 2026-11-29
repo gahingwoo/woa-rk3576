@@ -35,7 +35,8 @@
 #define BWL_TAL_RX_BUFS  64
 #define BWL_TAL_RX_BUF   2048
 #define BWL_TAL_TX_BATCH 16             /* frames per TxDataSend at most */
-#define BWL_TAL_PEER     0              /* the group peer every frame goes to */
+#define BWL_TAL_PEER     0              /* the port's group (broadcast) peer */
+#define BWL_TAL_AP_PEER  1              /* the AP, while associated */
 
 typedef struct _BWL_RXB {
     PNET_BUFFER_LIST Nbl;
@@ -57,6 +58,8 @@ typedef struct _BWL_TAL {
     BWL_RXB *Free;
     PNET_BUFFER_LIST PendHead, PendTail;
     BOOLEAN Started, RxStopped, RxPaused, Indicating, StopPending, TxPaused, GroupPeer;
+    BOOLEAN ApPeer;                     /* BWL_TAL_AP_PEER exists; RX goes to it */
+    BOOLEAN UseApPeer;                  /* Device Parameters TalApPeer (default 1) */
     WDI_PORT_ID Port;
 
     /* TxDataSend's scratch (WDI sends from one thread; the lock is for safety) */
@@ -65,6 +68,7 @@ typedef struct _BWL_TAL {
     UCHAR TxEth[1700];
 
     ULONG TxSends, TxPauses, TxRestarts, RxIndications, RxNoBuffer, RxNoMeta;
+    ULONG RxReturned, RxPausedSeen, PeerCreates, PeerDeletes, PeerConfigs;
 } BWL_TAL, *PBWL_TAL;
 
 static VOID BwlNetRxEth(_In_ void *C, _In_reads_(Len) const u8 *Eth, _In_ u32 Len);
@@ -483,12 +487,15 @@ RxKick(_In_ PBWL_TAL T)
         return;
     }
     T->RxIndications++;
-    T->Api.RxInorderDataIndication(T->DataPath, WDI_RX_INDICATION_PASSIVE, BWL_TAL_PEER, WDI_EXT_TID_UNKNOWN,
-                                   NULL, &st);
+    /* WDI hands a frame to the peer it is indicated on: the AP's, once
+     * there is one (unicast EAPOL from the group peer goes nowhere). */
+    T->Api.RxInorderDataIndication(T->DataPath, WDI_RX_INDICATION_PASSIVE, T->ApPeer ? BWL_TAL_AP_PEER : BWL_TAL_PEER,
+                                   WDI_EXT_TID_UNKNOWN, NULL, &st);
     KeAcquireSpinLock(&ctx->DataLock, &irql);
     T->Indicating = FALSE;
     if (st == NDIS_STATUS_PAUSED) {
         T->RxPaused = TRUE;             /* until RxResume */
+        T->RxPausedSeen++;
     }
     if (T->StopPending) {
         T->StopPending = FALSE;
@@ -604,6 +611,7 @@ TalRxReturnFrames(_In_ TAL_TXRX_HANDLE Context, _In_ PNET_BUFFER_LIST pNBL)
 
     for (; pNBL != NULL; pNBL = next) {
         next = NET_BUFFER_LIST_NEXT_NBL(pNBL);
+        T->RxReturned++;
         RxRecycle(T, pNBL);
     }
 }
@@ -846,6 +854,11 @@ TalDeletePort(_In_ TAL_TXRX_HANDLE Context, _In_ WDI_PORT_ID PortId)
         return;
     }
     RxDropPending(T);
+    if (T->ApPeer) {
+        T->ApPeer = FALSE;
+        T->PeerDeletes++;
+        T->Api.PeerDeleteIndication(T->DataPath, PortId, BWL_TAL_AP_PEER, &st);
+    }
     T->GroupPeer = FALSE;
     T->Api.PeerDeleteIndication(T->DataPath, PortId, BWL_TAL_PEER, &st);
 }
@@ -869,10 +882,10 @@ static VOID
 TalPeerConfig(_In_ TAL_TXRX_HANDLE Context, _In_ WDI_PORT_ID PortId, _In_ WDI_PEER_ID PeerId,
               _In_ PWDI_TXRX_PEER_CFG pPeerCfg)
 {
-    UNREFERENCED_PARAMETER(Context);
     UNREFERENCED_PARAMETER(PortId);
     UNREFERENCED_PARAMETER(PeerId);
     UNREFERENCED_PARAMETER(pPeerCfg);
+    ((PBWL_TAL)Context)->PeerConfigs++;
 }
 
 static VOID
@@ -938,6 +951,7 @@ BwlTalInitialize(_In_ NDIS_HANDLE MiniportAdapterContext, _In_ NDIS_HANDLE NdisM
     h.TalTxRxPeerConfigHandler = TalPeerConfig;
     h.TalTxRxPeerDeleteConfirmHandler = TalPeerDeleteConfirm;
     RtlCopyMemory(pMiniportDataHandlers, &h, NDIS_SIZEOF_MINIPORT_WDI_DATA_HANDLERS_REVISION_1);
+    T->UseApPeer = BwlGetULong(ctx, L"TalApPeer", 1) != 0;
     T->HaveApi = TRUE;
     *pMiniportTalTxRxContext = T;
     Put(T, L"TalApiSize", NdisWdiDataPathApi->Header.Size);
@@ -956,4 +970,61 @@ BwlTalDeinitialize(_In_ TAL_TXRX_HANDLE MiniportTalTxRxContext)
     T->HaveApi = FALSE;
     FreeRxPool(T);
     BwlCrumb(T->Ctx, "wdi: TAL deinitialized");
+}
+
+/*
+ * The association succeeded: the AP becomes a peer of the station port
+ * (before the association result goes up), and received frames are
+ * indicated on it from now on. TalApPeer=0 in Device Parameters keeps
+ * the group peer only, as before (test only).
+ */
+VOID
+BwlNetPeerUp(_In_ PBWL_DEVICE_CONTEXT Ctx, _In_reads_(6) const UCHAR *Bssid)
+{
+    PBWL_TAL T = Ctx->Tal;
+    WDI_MAC_ADDRESS a;
+
+    if (T == NULL || !T->HaveApi || !T->GroupPeer || !T->UseApPeer || T->ApPeer) {
+        return;
+    }
+    RtlCopyMemory(a.Address, Bssid, sizeof(a.Address));
+    T->Api.PeerCreateIndication(T->DataPath, T->Port, BWL_TAL_AP_PEER, a);
+    T->PeerCreates++;
+    T->ApPeer = TRUE;
+}
+
+VOID
+BwlNetPeerDown(_In_ PBWL_DEVICE_CONTEXT Ctx)
+{
+    PBWL_TAL T = Ctx->Tal;
+    NDIS_STATUS st = NDIS_STATUS_SUCCESS;
+
+    if (T == NULL || !T->HaveApi || !T->ApPeer) {
+        return;
+    }
+    RxDropPending(T);
+    T->ApPeer = FALSE;
+    T->PeerDeletes++;
+    T->Api.PeerDeleteIndication(T->DataPath, T->Port, BWL_TAL_AP_PEER, &st);
+}
+
+/* With the WDI counters (wdicore.cpp), while the data path runs. */
+VOID
+BwlNetPutCounters(_In_ PBWL_DEVICE_CONTEXT Ctx)
+{
+    PBWL_TAL T = Ctx->Tal;
+
+    if (T == NULL) {
+        return;
+    }
+    Put(T, L"TalTxSends", T->TxSends);
+    Put(T, L"TalTxPauses", T->TxPauses);
+    Put(T, L"TalRxIndications", T->RxIndications);
+    Put(T, L"TalRxReturned", T->RxReturned);
+    Put(T, L"TalRxPaused", T->RxPausedSeen);
+    Put(T, L"TalRxNoBuffer", T->RxNoBuffer);
+    Put(T, L"TalRxNoMeta", T->RxNoMeta);
+    Put(T, L"TalPeerCreates", T->PeerCreates);
+    Put(T, L"TalPeerDeletes", T->PeerDeletes);
+    Put(T, L"TalPeerConfigs", T->PeerConfigs);
 }

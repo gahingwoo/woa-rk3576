@@ -262,6 +262,7 @@ PutRecords(_In_ PBWL_WIFI W)
     BwlPutULong(ctx, L"NetTxErrors", ctx->TxErrors);
     BwlPutULong(ctx, L"NetRxFrames", ctx->RxFrames);
     BwlPutULong(ctx, L"NetRxDrops", ctx->RxDrops);
+    BwlNetPutCounters(ctx);
     BwlPutCounters(ctx);
 }
 
@@ -562,6 +563,7 @@ IndicateDisassociation(_In_ PBWL_WIFI W, _In_ WDI_ASSOC_STATUS Reason)
     Indicate(W, WDI_INDICATION_DISASSOCIATION, W->Conn.PortId, WDI_TRANSACTION_ID_UNSOLICIT, W->Conn.Ihv,
              NDIS_STATUS_SUCCESS, tlv, tlvLen);
     FreeGenerated(tlv);
+    BwlNetPeerDown(W->Ctx);
 }
 
 /* Leave the network (the firmware drops the keys with it). */
@@ -751,6 +753,7 @@ ConnEvents(_In_ PBWL_WIFI W)
         w->Events &= ~(BWL_EV_ASSOC | BWL_EV_KEYED);
         if (w->ConnStatus == 0 && w->Link >= BWL_LINK_ASSOCIATED) {
             RtlCopyMemory(W->ConnBssid, w->Bssid, 6);
+            BwlNetPeerUp(ctx, W->ConnBssid);
             IndicateAssociation(W, TRUE);
             W->Connected = TRUE;
             IndicateLinkState(W);
