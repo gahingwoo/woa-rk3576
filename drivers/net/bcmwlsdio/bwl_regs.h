@@ -226,6 +226,7 @@
 #define SDPCM_CH_DATA           0x02
 #define SDPCM_CH_GLOM           0x03
 #define SDPCM_CH_MASK           0x0F
+#define SDPCM_GLOMDESC_FLAG     0x80    /* in the channel byte: a glom descriptor */
 
 /* ------------------------------------------------------------ BCDC */
 #define BCDC_DCMD_ERROR         (1u << 0)

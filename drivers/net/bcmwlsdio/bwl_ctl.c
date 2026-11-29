@@ -122,6 +122,85 @@ Dispatch(bwl_dev *Dev, const bwl_frame *F, want *W)
     }
 }
 
+#define BWL_GLOM_MAX    64u
+
+/*
+ * A glom descriptor just read into the bounce buffer: the lengths of the
+ * subframes of the superframe that follows (brcmf_sdio_rxglom). Read the
+ * superframe (the last subframe padded to a block), then hand each
+ * subframe to Dispatch. The superframe's own header comes first and its
+ * data offset is where the first subframe starts; every subframe has its
+ * own SDPCM header. The firmware glooms RX even with "bus:rxglom" 0 (the
+ * BCM43752's refuses the iovar), so the frames in it must not be lost.
+ */
+static int
+RxGlom(bwl_dev *Dev, const bwl_frame *Desc, want *W, u32 *NextLen)
+{
+    u8 *b = Dev->Bounce;
+    u16 sub[BWL_GLOM_MAX];
+    u32 n, i, total = 0, rlen, off, bs = Dev->F2BlockSize ? Dev->F2BlockSize : 4;
+    bwl_frame sf, sp;
+    int r;
+
+    Dev->Stats.GlomRx++;
+    *NextLen = 0;
+    n = (Desc->FrameLen - BWL_SDPCM_HDR) / 2;
+    if (!(b[5] & SDPCM_GLOMDESC_FLAG) || n == 0 || n > BWL_GLOM_MAX) {
+        Dev->Stats.GlomErrors++;
+        RxAbort(Dev);
+        return BWL_OK;
+    }
+    for (i = 0; i < n; i++) {
+        sub[i] = BwlGetLe16(b + BWL_SDPCM_HDR + 2 * i);
+        if (sub[i] < BWL_SDPCM_HDR || (i == 0 && sub[i] < 2 * BWL_SDPCM_HDR)) {
+            Dev->Stats.GlomErrors++;
+            RxAbort(Dev);
+            return BWL_OK;
+        }
+        total += sub[i];
+    }
+    rlen = (total + bs - 1) / bs * bs;
+    if (rlen > Dev->BounceSize) {
+        Dev->Stats.GlomErrors++;
+        RxAbort(Dev);
+        return BWL_OK;
+    }
+    r = BwlFrameRw(Dev, b, rlen, 0);
+    if (r) {
+        RxAbort(Dev);
+        return r;
+    }
+    r = BwlSdpcmParseHeader(b, rlen, &sp);
+    if (r || sp.DataOff >= sub[0]) {
+        Dev->Stats.GlomErrors++;
+        RxAbort(Dev);
+        return BWL_OK;
+    }
+    Dev->TxMaxSeq = sp.MaxSeq;
+    Dev->Wlan.FlowCtl = sp.FlowCtl;
+    for (i = 0, off = 0; i < n; off += sub[i], i++) {
+        u32 start = i == 0 ? sp.DataOff : off;
+        u32 room = off + sub[i] - start;
+
+        if (BwlSdpcmParse(b + start, room, &sf)) {
+            Dev->Stats.GlomErrors++;
+            break;          /* the rest of this superframe is lost, the next read is not */
+        }
+        if (sf.Channel == SDPCM_CH_GLOM) {
+            Dev->Stats.GlomErrors++;
+            break;
+        }
+        Dev->TxMaxSeq = sf.MaxSeq;
+        Dev->Wlan.FlowCtl = sf.FlowCtl;
+        Dev->Stats.GlomPkts++;
+        if (sf.PayloadLen) {
+            Dispatch(Dev, &sf, W);
+        }
+    }
+    *NextLen = (u32)sp.NextLen << 4;
+    return BWL_OK;
+}
+
 /* Read frames until the firmware has none left (header 0/0), at most 64. */
 static int
 RxFrames(bwl_dev *Dev, want *W)
@@ -181,10 +260,11 @@ RxFrames(bwl_dev *Dev, want *W)
         }
         Dev->Stats.FramesRx++;
         if (f.Channel == SDPCM_CH_GLOM) {
-            /* Superframes are not handled before W4: drop the rest. */
-            Dev->Stats.GlomRx++;
-            RxAbort(Dev);
-            return BWL_OK;
+            r = RxGlom(Dev, &f, W, &nextlen);
+            if (r) {
+                return r;
+            }
+            continue;
         }
         Dispatch(Dev, &f, W);
         nextlen = (u32)f.NextLen << 4;

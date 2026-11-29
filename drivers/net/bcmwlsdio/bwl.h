@@ -118,7 +118,9 @@ typedef struct bwl_stats {
     u32 CtlRx;
     u32 EventsRx;
     u32 DataRx;
-    u32 GlomRx;
+    u32 GlomRx;         /* superframes (glom) read */
+    u32 GlomPkts;       /* frames taken out of them */
+    u32 GlomErrors;     /* superframes dropped: no descriptor, bad lengths, bad subframe */
     u32 RxErrors;
     u32 RxAborts;
     u32 LastEvent;      /* event type of the last firmware event */
