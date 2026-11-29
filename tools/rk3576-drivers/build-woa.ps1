@@ -32,6 +32,9 @@ $dirs = @()
 # up to below 22000 (rk3xnvme: 19041-21999): their INFs start at that
 # build, so they are catalogued for 10_VB (19041) instead of 10_RS3.
 $win10Only = @()
+# Rows whose os column starts at 22000 or later (bcmwlwifi: 22000-26099):
+# their INFs start at Windows 11 21H2, catalogued for 10_CO and 10_NI.
+$win11Only = @()
 foreach ($line in Get-Content -LiteralPath $Table) {
     $s = $line.Trim()
     if (-not $s -or $s.StartsWith('#')) { continue }
@@ -40,6 +43,7 @@ foreach ($line in Get-Content -LiteralPath $Table) {
     if ($f[3] -eq 'woa') {
         $dirs += $f[0]
         if ($f[4] -match '^(\d+)-(\d*)(:\S+)?\s' -and [int]$Matches[1] -ge 19041 -and [int]$Matches[1] -lt 22000) { $win10Only += $f[0] }
+        if ($f[4] -match '^(\d+)-(\d*)(:\S+)?\s' -and [int]$Matches[1] -ge 22000) { $win11Only += $f[0] }
     }
 }
 if (-not $dirs) { throw 'drivers.tsv names no woa driver' }
@@ -48,10 +52,14 @@ $stage = Join-Path $Out 'woa-drivers'
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 
-function Copy-Package([string]$from, [string]$to) {
+function Copy-Package([string]$from, [string]$to, [string[]]$only = $null) {
     New-Item -ItemType Directory -Force -Path $to | Out-Null
+    # with $only, nothing from a subfolder build of another package (wdi\)
+    $base = (Resolve-Path $from).Path.TrimEnd('\')
     Get-ChildItem $from -Recurse -File -Include *.sys, *.inf, *.cat |
         Where-Object { $_.FullName -notmatch '\\obj\\' } |
+        Where-Object { -not $only -or $only -contains $_.Name } |
+        Where-Object { -not $only -or $_.FullName.Substring($base.Length) -notmatch '^\\?wdi\\' } |
         Copy-Item -Destination $to -Force
 }
 
@@ -62,6 +70,17 @@ function Copy-Package([string]$from, [string]$to) {
 # wifi-win10-package job).
 $ProjectOut = @{
     'bcmwlwdi' = 'ARM64\Release\wdi'
+}
+# Package folders built by a project of another name, and the only files
+# they take from its output: bcmwlwifi is bcmwlsdio.vcxproj's WiFiCx INF
+# with the binary and the lower filter it installs, without the bring-up
+# INF (bcmwlsdio.inf, Class System, the same IDs) or the Windows 10 build
+# in ARM64\Release\wdi. The .cat is made again below.
+$ProjectOf = @{
+    'bcmwlwifi' = 'bcmwlsdio'
+}
+$PackageOnly = @{
+    'bcmwlwifi' = @('bcmwlwifi.inf', 'bcmwlsdio.sys', 'bwlsdflt.sys')
 }
 
 # The symbols of each driver go to DIR\pdb\<dir>, outside the package, so a
@@ -98,15 +117,21 @@ foreach ($d in $dirs) {
         Copy-Pdb $d @('build', 'drivers')
         continue
     }
-    $proj = @(Get-ChildItem drivers -Recurse -File -Filter "$d.vcxproj")
-    if ($proj.Count -gt 1) { throw "${d}: more than one ${d}.vcxproj" }
+    $pn = if ($ProjectOf.ContainsKey($d)) { $ProjectOf[$d] } else { $d }
+    $proj = @(Get-ChildItem drivers -Recurse -File -Filter "$pn.vcxproj")
+    if ($proj.Count -gt 1) { throw "${d}: more than one ${pn}.vcxproj" }
     if ($proj.Count -eq 1) {
         Write-Host "== $d ($($proj[0].FullName.Substring($repo.Length + 1)))"
         msbuild $proj[0].FullName /p:Configuration=Release /p:Platform=ARM64 `
                 /p:WindowsTargetPlatformVersion=$Wdk /p:SignMode=Off /m /nologo /v:minimal
         if ($LASTEXITCODE -ne 0) { throw "msbuild failed for $d" }
         $sub = if ($ProjectOut.ContainsKey($d)) { $ProjectOut[$d] } else { 'ARM64\Release' }
-        Copy-Package (Join-Path $proj[0].DirectoryName $sub) $dst
+        Copy-Package (Join-Path $proj[0].DirectoryName $sub) $dst $PackageOnly[$d]
+        if ($PackageOnly.ContainsKey($d)) {
+            $got = @(Get-ChildItem $dst -File | Select-Object -ExpandProperty Name | Sort-Object)
+            $want = @($PackageOnly[$d] | Sort-Object)
+            if (Compare-Object $got $want) { throw "${d}: has $($got -join ', '), wants $($want -join ', ')" }
+        }
         Copy-Pdb $d @($proj[0].DirectoryName)
         continue
     }
@@ -141,7 +166,7 @@ foreach ($d in $dirs) {
     # 10_RS3_ARM64 is build 16299, the floor of these INFs (as winpe.yml).
     # The null INF is catalogued for every ARM64 release up to 23H2 (10_NI),
     # as ci.yml's null-devices job does.
-    $os = if ($infOnly -contains $d) { '10_RS3_ARM64,10_RS4_ARM64,10_RS5_ARM64,10_19H1_ARM64,10_VB_ARM64,10_CO_ARM64,10_NI_ARM64' } elseif ($win10Only -contains $d) { '10_VB_ARM64' } else { '10_RS3_ARM64' }
+    $os = if ($infOnly -contains $d) { '10_RS3_ARM64,10_RS4_ARM64,10_RS5_ARM64,10_19H1_ARM64,10_VB_ARM64,10_CO_ARM64,10_NI_ARM64' } elseif ($win10Only -contains $d) { '10_VB_ARM64' } elseif ($win11Only -contains $d) { '10_CO_ARM64,10_NI_ARM64' } else { '10_RS3_ARM64' }
     & $i2c /driver:"$p" /os:$os
     if ($LASTEXITCODE) { throw "inf2cat failed for ${d}: $LASTEXITCODE" }
     $files = @(Get-ChildItem $p -File -Include *.cat, *.sys -Recurse | Select-Object -ExpandProperty FullName)

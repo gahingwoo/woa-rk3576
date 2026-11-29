@@ -1163,9 +1163,11 @@ jobs:
           $pfx = 'C:\wifi-test.pfx'
           Export-PfxCertificate -Cert $cert -FilePath $pfx -Password (ConvertTo-SecureString $pw -Force -AsPlainText) | Out-Null
           Export-Certificate -Cert $cert -FilePath "$pkg\signer.cer" | Out-Null
+          # bcmwlsdio binds WiFiCx: both its INFs start at build 22000 (10_CO)
+          $os = @{ 'dwcmshc' = '10_RS3_ARM64'; 'bcmwlsdio' = '10_CO_ARM64,10_NI_ARM64' }
           foreach ($n in 'dwcmshc', 'bcmwlsdio') {
             $d = "$pkg\$n"
-            & $i2c /driver:"$d" /os:10_RS3_ARM64 /verbose
+            & $i2c /driver:"$d" /os:$($os[$n]) /verbose
             if ($LASTEXITCODE) { throw "inf2cat failed for ${n}: $LASTEXITCODE" }
             $files = Get-ChildItem $d -Include *.cat,*.sys -Recurse | Select-Object -ExpandProperty FullName
             & $st sign /fd sha256 /f $pfx /p $pw $files
@@ -1186,6 +1188,15 @@ jobs:
               if (-not $m.Success) { throw 'bcmwlsdio.sys: no PreEntry version text' }
               Write-Host "   bcmwlsdio.sys $($m.Value)"
               if ($m.Value -ne 'binds NetAdapterCx 2.1, WiFiCx 1.0') { throw "unexpected binding: $($m.Value)" }
+              # the WiFiCx INF as the driver package ships it: function 1 only,
+              # Windows 11 models only, Stage 3 on every install, bwlsdflt below
+              if (-not (Test-Path "$d\bwlsdflt.sys")) { throw 'bcmwlsdio package: bwlsdflt.sys missing' }
+              $wi = Get-Content "$d\bcmwlwifi.inf" -Raw
+              if ($wi -notmatch 'Standard,NTARM64\.10\.0\.\.\.22000\s') { throw 'bcmwlwifi.inf: models do not start at 22000' }
+              $ids = [regex]::Matches($wi, '(?m)^%BCMWL\.\w+%\s*=\s*BCMWL_Inst,(\S+)') | ForEach-Object { $_.Groups[1].Value }
+              if ($ids.Count -ne 4 -or ($ids | Where-Object { $_ -notmatch '&FN_1$' })) { throw "bcmwlwifi.inf: IDs not function 1 only: $ids" }
+              if ($wi -notmatch '(?m)^HKR,,"Stage",0x00010001,3\s*$') { throw 'bcmwlwifi.inf: Stage 3 is not written on every install' }
+              if ($wi -notmatch '"LowerFilters",0x00010000,"bwlsdflt"') { throw 'bcmwlwifi.inf does not install bwlsdflt' }
             }
             Get-ChildItem $d -Filter *.inf | ForEach-Object {
               Write-Host ("   {0}: {1}" -f $_.Name, ((Select-String -Path $_.FullName -Pattern '^DriverVer').Line))

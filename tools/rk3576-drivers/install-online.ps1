@@ -18,7 +18,8 @@
 #    On Windows 10 the same task also removes stornvme.inf from the
 #    DriverDatabase entry for PCI\CC_010802 when rk3xnvme is in the list,
 #    so the NVMe controller takes rk3xnvme (see rk3xnvme's README).
-# 3a. Wi-Fi on Windows 10 (bcmwlwdi in the list): runs install-firmware.ps1
+# 3a. Wi-Fi (bcmwlwdi on Windows 10, bcmwlwifi on Windows 11 up to 23H2,
+#    in the list): runs install-firmware.ps1
 #    -Chip 43456 (TaishanPi 3M) or 43752 (CM5-IO) in a native PowerShell.
 #    The firmware is not redistributable, so it is not in the package: the
 #    script downloads it from pinned commits, checks its SHA-256 and keeps
@@ -90,6 +91,7 @@ $UnmapOnWin10 = @{
 # install-firmware.ps1 fetches the files for, per board.
 $WifiFirmware = @{
     'bcmwlwdi' = @{ 'tspi3m' = '43456'; 'cm5io' = '43752' }
+    'bcmwlwifi' = @{ 'tspi3m' = '43456'; 'cm5io' = '43752' }
 }
 $MarkOnlyIfNoDriver = @{
     'dwc_eqos' = 'network adapter with a driver: staged only, so a remote session keeps its connection'

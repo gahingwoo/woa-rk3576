@@ -150,6 +150,7 @@ jobs:
             --script tools/rk3576-drivers/win10-nvme.cmd \
             --script drivers/net/bcmwlsdio/install-firmware.ps1 \
             --driver-file bcmwlwdi=drivers/net/bcmwlsdio/install-firmware.ps1 \
+            --driver-file bcmwlwifi=drivers/net/bcmwlsdio/install-firmware.ps1 \
             --readme tools/rk3576-drivers/README.md \
             --readme tools/rk3576-drivers/README.zh-CN.md \
             --woa in/woa --gpu "$gpuin" --npu in/npu/rknpu-windows-arm64.zip \
@@ -187,9 +188,11 @@ jobs:
                                'csaudiork3x', 'es8323', 'rk3576-null'):
                       assert core in want, (b, osk, core)
                   assert ('dwc_eqos10' if osk else 'dwc_eqos') in want, (b, osk)
-                  # Wi-Fi on Windows 10 only (bcmwlwdi, WDI), TaishanPi 3M and CM5-IO
-                  wifi = bool(osk) and b in ('tspi3m', 'cm5io')
-                  assert ('bcmwlwdi' in want) == wifi, (b, osk, 'bcmwlwdi')
+                  # Wi-Fi on the TaishanPi 3M and CM5-IO: bcmwlwdi (WDI) on
+                  # Windows 10, bcmwlwifi (WiFiCx) on Windows 11
+                  wifi = b in ('tspi3m', 'cm5io')
+                  assert ('bcmwlwdi' in want) == (wifi and bool(osk)), (b, osk, 'bcmwlwdi')
+                  assert ('bcmwlwifi' in want) == (wifi and not osk), (b, osk, 'bcmwlwifi')
               by = [l.split('\t')[0] for l in open(f'boards/{b}-builds.txt') if l.strip()]
               assert by == [d['dir'] for d in m['drivers'] if b in d['default']], (b, by)
           # bcmwlwdi.inf installs bwlsdflt.sys below NDIS: both signed in the
@@ -200,8 +203,22 @@ jobs:
           got = sorted(os.listdir('drivers/bcmwlwdi'))
           assert got == ['bcmwlwdi.cat', 'bcmwlwdi.inf', 'bcmwlwdi.sys', 'bwlsdflt.sys', 'install-firmware.ps1'], got
           assert open('install-firmware.ps1', 'rb').read() == open('drivers/bcmwlwdi/install-firmware.ps1', 'rb').read()
+          # bcmwlwifi: the WiFiCx INF only (not the bring-up bcmwlsdio.inf,
+          # which binds the same IDs), the binary and bwlsdflt.sys, the
+          # firmware script; models from 22000 and function 1 only.
+          got = sorted(os.listdir('drivers/bcmwlwifi'))
+          assert got == ['bcmwlsdio.sys', 'bcmwlwifi.cat', 'bcmwlwifi.inf', 'bwlsdflt.sys', 'install-firmware.ps1'], got
+          assert open('install-firmware.ps1', 'rb').read() == open('drivers/bcmwlwifi/install-firmware.ps1', 'rb').read()
+          inf = open('drivers/bcmwlwifi/bcmwlwifi.inf', encoding='latin-1').read()
+          assert 'Standard,NTARM64.10.0...22000' in inf and '16299' not in inf
+          assert '"LowerFilters",0x00010000,"bwlsdflt"' in inf
+          ids = [l.split(',')[-1].strip() for l in inf.splitlines() if l.startswith('%BCMWL.') and 'BCMWL_Inst,' in l]
+          assert len(ids) == 4 and all(i.endswith('&FN_1') for i in ids), ids
+          m_wifi = [d for d in m['drivers'] if d['dir'] == 'bcmwlwifi'][0]
+          assert m_wifi['builds'] == [22000, 26099] and m_wifi['infs'] == ['bcmwlwifi.inf'], m_wifi
           sums = open('SHA256SUMS.txt').read()
           assert '  drivers/bcmwlwdi/install-firmware.ps1\n' in sums and '  install-firmware.ps1\n' in sums
+          assert '  drivers/bcmwlwifi/install-firmware.ps1\n' in sums
           print('manifest and board lists agree')
           PY
 
@@ -276,18 +293,23 @@ jobs:
             $unmap = [bool]($o | Where-Object { $_ -like 'Would remove stornvme.inf from the DriverDatabase entry for PCI\CC_010802*' })
             if ($stage -ne $case[1] -or $unmap -ne $case[1]) { $o | Out-Host; throw "build $($case[0]): rk3xnvme staged $stage, stornvme.inf removal $unmap, want $($case[1])" }
           }
-          # Wi-Fi: bcmwlwdi and its firmware step on Windows 10 for the
-          # TaishanPi 3M (BCM43456) and the CM5-IO (BCM43752), nothing on
-          # Windows 11 or the ROCK 4D.
-          foreach ($case in @(@('tspi3m', 19045, '43456'), @('cm5io', 19045, '43752'), @('cm5io', 22631, ''), @('rock4d', 19045, ''))) {
+          # Wi-Fi: bcmwlwdi and its firmware step on Windows 10, bcmwlwifi
+          # and its firmware step on Windows 11 up to 23H2, for the
+          # TaishanPi 3M (BCM43456) and the CM5-IO (BCM43752); nothing on
+          # the ROCK 4D. Each case: board, build, chip (empty: no Wi-Fi), driver.
+          foreach ($case in @(@('tspi3m', 19045, '43456', 'bcmwlwdi'), @('cm5io', 19045, '43752', 'bcmwlwdi'),
+                              @('tspi3m', 22631, '43456', 'bcmwlwifi'), @('cm5io', 22621, '43752', 'bcmwlwifi'),
+                              @('rock4d', 19045, '', ''), @('rock4d', 22631, '', ''))) {
             $o = & powershell -NoProfile -ExecutionPolicy Bypass -File pkg\rk3576-drivers\install-online.ps1 -Board $case[0] -Plan -Build $case[1]
             if ($LASTEXITCODE -ne 0) { $o | Out-Host; throw "$($case[0]) plan for $($case[1]): exit $LASTEXITCODE" }
-            $stage = $o | Where-Object { $_ -like 'bcmwlwdi: would stage *' } | Select-Object -First 1
-            $fw = $o | Where-Object { $_ -like 'bcmwlwdi: would run install-firmware.ps1 *' } | Select-Object -First 1
-            if ($case[2]) {
-              if (-not $stage -or $stage -notlike '*SD\VID_02D0&PID_A9BF&FN_1*' -or $stage -like '*no DriverVer*') { $o | Out-Host; throw "$($case[0]) $($case[1]): bcmwlwdi plan: $stage" }
-              if ($fw -notlike "*-Chip $($case[2]) *") { $o | Out-Host; throw "$($case[0]) $($case[1]): firmware step: $fw" }
-            } elseif ($stage -or $fw) { $o | Out-Host; throw "$($case[0]) $($case[1]): bcmwlwdi planned" }
+            foreach ($d in 'bcmwlwdi', 'bcmwlwifi') {
+              $stage = $o | Where-Object { $_ -like "${d}: would stage *" } | Select-Object -First 1
+              $fw = $o | Where-Object { $_ -like "${d}: would run install-firmware.ps1 *" } | Select-Object -First 1
+              if ($d -eq $case[3]) {
+                if (-not $stage -or $stage -notlike '*SD\VID_02D0&PID_A9BF&FN_1*' -or $stage -like '*no DriverVer*') { $o | Out-Host; throw "$($case[0]) $($case[1]): $d plan: $stage" }
+                if ($fw -notlike "*-Chip $($case[2]) *") { $o | Out-Host; throw "$($case[0]) $($case[1]): $d firmware step: $fw" }
+              } elseif ($stage -or $fw) { $o | Out-Host; throw "$($case[0]) $($case[1]): $d planned" }
+            }
           }
           $o = & powershell -NoProfile -ExecutionPolicy Bypass -File pkg\rk3576-drivers\install-online.ps1 -Board nosuch -Plan
           if ($LASTEXITCODE -ne 2) { throw "an unknown board should exit 2, got $LASTEXITCODE" }

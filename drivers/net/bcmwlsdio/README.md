@@ -25,9 +25,10 @@ Stage 3 makes it a WiFiCx 1.0 Wi-Fi adapter (scan, connect, data) and
 ## Stages
 
 Under the device's `Device Parameters` key, `Stage` (DWORD) decides how far
-the driver goes. Both INFs set 0 on a new install and keep a value that is
-already there. Two INFs, one binary: `bcmwlsdio.inf` (Class System, the
-bring-up) and `bcmwlwifi.inf` (Class Net, the Wi-Fi adapter). Install one.
+the driver goes. Two INFs, one binary, Windows 11 only: `bcmwlsdio.inf`
+(Class System, the bring-up) sets 0 on a new install and keeps a value
+already there; `bcmwlwifi.inf` (Class Net, the Wi-Fi adapter, function 1
+only; the one the driver package ships) sets 3 on every install. Install one.
 
 | Stage | Does |
 |---|---|
