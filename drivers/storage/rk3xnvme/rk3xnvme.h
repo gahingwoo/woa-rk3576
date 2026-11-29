@@ -19,6 +19,12 @@
 
 #define RKNVME_TAG 'enKR'
 
+#ifndef SCSIOP_UNMAP
+#define SCSIOP_UNMAP 0x42
+#endif
+/* ASC: invalid field in parameter list. */
+#define RKNVME_ASC_INVALID_PARAM_LIST 0x26
+
 /* ---- NVMe controller registers (NVMe 1.4, section 3.1) ---- */
 #define NVME_REG_CAP_LO   0x00
 #define NVME_REG_CAP_HI   0x04
@@ -61,6 +67,12 @@
 #define NVME_NVM_FLUSH            0x00
 #define NVME_NVM_WRITE            0x01
 #define NVME_NVM_READ             0x02
+#define NVME_NVM_DSM              0x09
+
+#define NVME_ONCS_DSM             0x0004u /* Identify Controller ONCS bit 2 */
+#define NVME_DSM_AD               0x0004u /* DSM CDW11: deallocate */
+#define NVME_DSM_MAX_RANGES       256u
+#define NVME_DSM_RANGE_BYTES      16u
 
 #define NVME_FEAT_NUM_QUEUES      0x07
 
@@ -83,14 +95,16 @@
  * The DMA area, one storport uncached extension, page aligned:
  *   page 0  admin SQ        page 3  I/O CQ
  *   page 1  admin CQ        page 4  identify buffer
- *   page 2  I/O SQ          page 5+ PRP lists, RKNVME_PRP_LIST_BYTES each
+ *   page 2  I/O SQ          page 5  Dataset Management ranges (one UNMAP at a time)
+ *                           page 6+ PRP lists, RKNVME_PRP_LIST_BYTES each
  */
 #define RKNVME_OFF_ASQ        (0u * RKNVME_PAGE)
 #define RKNVME_OFF_ACQ        (1u * RKNVME_PAGE)
 #define RKNVME_OFF_IOSQ       (2u * RKNVME_PAGE)
 #define RKNVME_OFF_IOCQ       (3u * RKNVME_PAGE)
 #define RKNVME_OFF_IDENT      (4u * RKNVME_PAGE)
-#define RKNVME_OFF_PRP        (5u * RKNVME_PAGE)
+#define RKNVME_OFF_DSM        (5u * RKNVME_PAGE)
+#define RKNVME_OFF_PRP        (6u * RKNVME_PAGE)
 #define RKNVME_DMA_BYTES      (RKNVME_OFF_PRP + RKNVME_SLOTS * RKNVME_PRP_LIST_BYTES)
 
 C_ASSERT(RKNVME_ADMIN_DEPTH * RKNVME_SQE_BYTES <= RKNVME_PAGE);
@@ -98,6 +112,7 @@ C_ASSERT(RKNVME_IO_DEPTH * RKNVME_SQE_BYTES <= RKNVME_PAGE);
 C_ASSERT(RKNVME_SLOTS < RKNVME_IO_DEPTH);
 C_ASSERT((RKNVME_MAX_XFER / RKNVME_PAGE + 1) * 8 <= RKNVME_PRP_LIST_BYTES);
 C_ASSERT((RKNVME_PAGE % RKNVME_PRP_LIST_BYTES) == 0);
+C_ASSERT(NVME_DSM_MAX_RANGES * NVME_DSM_RANGE_BYTES <= RKNVME_PAGE);
 
 /* A submission queue entry, built in cached memory and copied as 8 ULONG64s. */
 typedef struct _NVME_SQE {
@@ -167,6 +182,8 @@ typedef struct _RKNVME_DEVEXT {
     ULONG TimerArmed;
 
     STOR_PHYSICAL_ADDRESS IdentPhys;
+    STOR_PHYSICAL_ADDRESS DsmPhys;
+    LONG DsmSlot;           /* slot whose DSM command owns the range page, or -1 */
     STOR_PHYSICAL_ADDRESS PrpPhys[RKNVME_SLOTS];
     ULONG IoDepth;          /* I/O queue entries, at most RKNVME_IO_DEPTH */
     ULONG Slots;            /* usable slots, at most RKNVME_SLOTS */
@@ -180,6 +197,8 @@ typedef struct _RKNVME_DEVEXT {
     ULONG BlockShift;       /* LBA data size, log2 */
     ULONG MaxXfer;          /* bytes */
     BOOLEAN VolatileCache;  /* VWC */
+    BOOLEAN Dsm;            /* ONCS: Dataset Management, so UNMAP (TRIM) */
+    BOOLEAN ReadsZero;      /* DLFEAT: deallocated blocks read as zeroes */
 
     ULONG InterruptCount;
     ULONG SpuriousCount;
