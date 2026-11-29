@@ -5,8 +5,14 @@ drivers (`bcmwlwifi.inf`, `aic8800usb`) cannot load there. `bcmwlwdi.sys` is
 the Broadcom SDIO driver (TaishanPi 3M BCM43456, CM5-IO BCM43752) as a **WDI
 miniport**, built from the same sources.
 
-Status: builds and is test-signed in CI (`wifi-win10-signed-arm64`). Not run
-on a board yet.
+Status: builds and is test-signed in CI (`wifi-win10-signed-arm64`). On the
+CM5-IO (BCM43752, Windows 10 19045) the adapter opens and scans; connect not
+tested yet. Not run on the TaishanPi 3M yet.
+
+The firmware must get the HT clock request within a few ms of the CPU
+release: with a 50 ms pause the BCM43752 resets (every SDIO register reads
+0), with 10 ms it comes up. `StartGapMs` in Device Parameters (test only)
+adds such a pause.
 
 ## Why WDI
 
