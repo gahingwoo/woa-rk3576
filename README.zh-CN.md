@@ -34,7 +34,7 @@ Windows 11 23H2（22631）。板测：在该板上实际跑通。仅 CI：CI 能
 | 触摸（DSI 屏） | gt9271 | 仅 CI | 板测 | 无此硬件 | |
 | 耳机孔、麦克风 | rk3xi2sbus、csaudiork3x、es8323 | 无此硬件 | 板测 | 板测 | ROCK 4D：插拔检测（rk3xsaradc）没试过 |
 | HDMI 音频 | 同上 | 仅 CI | 板测 | 板测 | 配合 wddm-mali-g52 |
-| 蓝牙 | bcm4345bt | 仅 CI | 板测 | 无 | 不能通话 |
+| 蓝牙 | bcm4345bt | 板测 | 板测 | 无 | 不能通话。CM5-IO：射频启动，没试过配对 |
 | Wi-Fi | 无 | 无 | 无 | 无 | [无线](docs/dev/wireless.zh-CN.md) |
 | NPU | [woa-rk3576-npu](https://github.com/gahingwoo/woa-rk3576-npu) | 无 | 板测 | 板测 | |
 | 视频解码器（VDPU383） | vdpu383 | 仅 CI | 板测 | 板测 | 只有测试工具，播放器还不能用 |
