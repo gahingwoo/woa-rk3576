@@ -662,7 +662,8 @@ jobs:
             Copy-Item tools\rk3576-tools\README.md, tools\rk3576-tools\BROWSER-GPU.md $p
             Copy-Item tools\rk3576-tools\README.md, tools\rk3576-tools\*.cmd $out
             Copy-Item LICENSE "$p\LICENSE.txt"
-            $ver = "0.1.0+$($env:GITHUB_SHA.Substring(0,7))"
+            # A release tag's name (0.6.1) on a tag run, else 0.1.0+<commit>.
+            $ver = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { "0.1.0+$($env:GITHUB_SHA.Substring(0,7))" }
             @($ver, "woa-rk3576 $env:GITHUB_SHA") + (Get-Content npu-built\commits.txt) |
               Set-Content -Path "$p\VERSION.txt" -Encoding ascii
           }
