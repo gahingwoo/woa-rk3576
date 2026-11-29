@@ -31,7 +31,7 @@ Then: [using the hardware](docs/features.md),
 
 Windows 11 23H2 (22631). board-tested: seen working on that board.
 CI only: builds in CI, not run on that board. not tried: not run on that
-board. Everything here needs firmware [edk2-rk3576 0.5.0](https://github.com/gahingwoo/edk2-rk3576/releases/tag/0.5.0) or later.
+board. Use firmware [edk2-rk3576 0.6.0](https://github.com/gahingwoo/edk2-rk3576/releases/tag/0.6.0); everything here needs 0.5.0 or later.
 The ROCK 4D runs Windows from its NVMe drive.
 
 | Feature | Driver | CM5-IO | TaishanPi 3M | ROCK 4D | Note |

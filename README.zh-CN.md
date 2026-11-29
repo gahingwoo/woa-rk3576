@@ -17,7 +17,7 @@ Rockchip RK3576 开发板（ArmSoM CM5-IO、立创泰山派 3M、Radxa ROCK 4D�
 
 ## 状态
 
-Windows 11 23H2（22631）。板测：在该板上实际跑通。仅 CI：CI 能编译，没在该板上跑过。没试过：没在该板上跑过。下面所有功能都需要 [edk2-rk3576 0.5.0](https://github.com/gahingwoo/edk2-rk3576/releases/tag/0.5.0) 或更新的固件。ROCK 4D 从 NVMe 运行 Windows。
+Windows 11 23H2（22631）。板测：在该板上实际跑通。仅 CI：CI 能编译，没在该板上跑过。没试过：没在该板上跑过。请用 [edk2-rk3576 0.6.0](https://github.com/gahingwoo/edk2-rk3576/releases/tag/0.6.0) 固件；下面所有功能都需要 0.5.0 或更新。ROCK 4D 从 NVMe 运行 Windows。
 
 | 功能 | 驱动 | CM5-IO | 泰山派 3M | ROCK 4D | 备注 |
 |---|---|---|---|---|---|

@@ -22,10 +22,16 @@ name: Driver package
 #
 # On main the zip goes onto the rolling "ci" pre-release with its line in
 # SHA256SUMS.txt (ci-release.sh keeps the other workflows' assets).
+#
+# The package version (VERSION.txt, manifest.json): a release tag's name
+# (0.6.1) on a run for that tag, the "version" input of a manual run when
+# given, ci-<commit> otherwise. A release takes the zip of its tag's run.
 
 on:
   push:
     branches: [main]
+    # Release tags (0.6.1). Path filters do not apply to tag pushes.
+    tags: ['[0-9]+.[0-9]+.[0-9]+*']
     paths:
       - 'drivers/**'
       - 'build/**'
@@ -42,6 +48,11 @@ on:
   schedule:
     - cron: '41 4 * * *'
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Package version (e.g. 0.6.1); empty for ci-<commit>'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -136,10 +147,23 @@ jobs:
           GPU_SHA: ${{ steps.runs.outputs.gpu_sha }}
           NPU_RUN: ${{ steps.runs.outputs.npu_run }}
           NPU_SHA: ${{ steps.runs.outputs.npu_sha }}
+          IN_VERSION: ${{ github.event.inputs.version }}
         run: |
           set -euo pipefail
-          # ci-<this commit>; a release attaches the package under its own version.
-          version="ci-${GITHUB_SHA::7}"
+          # A release tag's name, the manual run's version input, or
+          # ci-<this commit>. 0.6.0 went out as ci-6c25afc.
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            version="$GITHUB_REF_NAME"
+          elif [ -n "${IN_VERSION:-}" ]; then
+            version="$IN_VERSION"
+          else
+            version="ci-${GITHUB_SHA::7}"
+          fi
+          if [[ "$version" != ci-* ]] && ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.+-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::not a release version: $version"; exit 1
+          fi
+          echo "package version $version"
+          echo "PKG_VERSION=$version" >> "$GITHUB_ENV"
           gpuin=$(find in/gpu -name driver -type d -printf '%h\n' | head -1)
           python3 -I tools/rk3576-drivers/assemble.py \
             --table tools/rk3576-drivers/drivers.tsv \
@@ -169,6 +193,9 @@ jobs:
           unzip -q ../out/rk3576-drivers-arm64.zip
           cd rk3576-drivers
           sha256sum -c --quiet SHA256SUMS.txt
+          # The version the run asked for, in both places.
+          [ "$(head -1 VERSION.txt | tr -d '\r')" = "$PKG_VERSION" ] || { echo "::error::VERSION.txt: $(head -1 VERSION.txt)"; exit 1; }
+          python3 -I -c 'import json,os,sys; v=json.load(open("manifest.json"))["version"]; sys.exit(0 if v == os.environ["PKG_VERSION"] else "manifest.json version " + v)'
           python3 -I - <<'PY'
           import json, os
           m = json.load(open('manifest.json'))
