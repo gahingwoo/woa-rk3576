@@ -55,7 +55,9 @@ no driver; their new drivers are staged only and come in with an offline
 install.
 
 Two minutes after that restart a SYSTEM task (`rk3576-drivers-verify`)
-checks that every marked device took its new driver. One that did not is
+checks that every marked device took its new driver, and every other
+present device the package matches (one may come back under another
+instance ID after the restart). One that did not is
 marked once more and needs one more restart: the task restarts Windows by
 itself only when nobody is signed in, and otherwise says so (a message, a
 notice at sign-in, the Application event log). Then it removes itself. Its

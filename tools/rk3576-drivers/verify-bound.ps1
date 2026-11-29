@@ -14,7 +14,13 @@
 # 2. For each device of expected.json reads the bound driver
 #    (DEVPKEY_Device_DriverInfPath, DriverDate, DriverVersion). A device is
 #    done when that is the package's DriverVer or newer (date first, then
-#    version, as PnP ranks them). An absent device is left alone.
+#    version, as PnP ranks them). An absent device is left alone. Then
+#    the same for every other present device a staged INF matches
+#    (expected.json "match": hardware or compatible ID), against the
+#    oldest DriverVer among the INFs that match it: a device may come back
+#    under another instance ID than the one marked (2026-11-29, CM5-IO: the
+#    two SAI audio devices swapped IDs at the restart, one stayed on the old
+#    csaudiork3x and this check still said every device took its driver).
 # 3. All done: removes the task. Not done and the retry is not spent: marks
 #    those devices again (ConfigFlags |= 0x20, mark-reinstall.ps1) and asks
 #    for one more restart. It restarts by itself only when nobody is signed
@@ -37,7 +43,8 @@
 # Simulate file: {"devices": {"<instance>": {"inf": "oem71.inf", "date":
 # "2026-11-27", "version": "5.59.40.53", "problem": 0}, ...}, "owners":
 # ["S-1-5-18", "S-1-5-21-..."]}; a device missing from "devices" is absent,
-# one with no "inf" has no driver.
+# one with no "inf" has no driver; "ids": [...] on a device makes it present
+# for the match scan.
 # Log: verify-bound.log next to this script.
 #
 # Copyright (c) 2026 Ga Hing Woo <gahing@gahingwoo.com>
@@ -164,8 +171,42 @@ try {
         } catch { Say "could not wait for pending device installs ($_); checking anyway" }
     }
 
+    # The present devices a staged INF matches that expected.json does not
+    # name: checked like the named ones, against the oldest matching INF.
+    $named = @{}
+    foreach ($e in @($exp.devices | Where-Object { $_ })) { $named[$e.id.ToUpperInvariant()] = $true }
+    $infs = @($exp.match | Where-Object { $_ })
+    $found = @()
+    if ($infs.Count) {
+        $present = @()
+        if ($sim) {
+            foreach ($p in $sim.devices.PSObject.Properties) {
+                if ($p.Value.ids) { $present += [pscustomobject]@{ Id = $p.Name; Name = $p.Value.name; Ids = @($p.Value.ids | ForEach-Object { "$_".ToUpperInvariant() }) } }
+            }
+        } else {
+            $present = @(Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | ForEach-Object {
+                [pscustomobject]@{ Id = $_.InstanceId; Name = $_.FriendlyName
+                                   Ids = @(@($_.HardwareID) + @($_.CompatibleID) | Where-Object { $_ } | ForEach-Object { $_.ToUpperInvariant() }) }
+            })
+        }
+        foreach ($dev in $present) {
+            if ($named.ContainsKey($dev.Id.ToUpperInvariant())) { continue }
+            $pick = $null
+            foreach ($m in $infs) {
+                $hit = $false
+                foreach ($id in @($m.ids)) { if ($dev.Ids -contains "$id".ToUpperInvariant()) { $hit = $true; break } }
+                if (-not $hit) { continue }
+                if (-not $pick -or (Test-Older (ConvertTo-Ver $m.date $m.version) (ConvertTo-Ver $pick.date $pick.version))) { $pick = $m }
+            }
+            if ($pick) {
+                $found += [pscustomobject]@{ id = $dev.Id; name = $dev.Name; dir = $pick.dir; inf = $pick.inf; date = $pick.date; version = $pick.version }
+            }
+        }
+        Say "$($found.Count) other present device(s) matched by a staged INF"
+    }
+
     $bad = New-Object System.Collections.ArrayList
-    foreach ($e in @($exp.devices)) {
+    foreach ($e in @($exp.devices | Where-Object { $_ }) + $found) {
         $want = ConvertTo-Ver $e.date $e.version
         $wtext = '{0} {1},{2}' -f $e.inf, $e.date, $e.version
         $b = Get-Bound $e.id
