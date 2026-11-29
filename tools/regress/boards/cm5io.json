@@ -5,7 +5,9 @@
   "smbios": { "manufacturer": "ArmSoM", "product": "CM5-IO", "platformName": "CM5IO" },
   "dtCompatible": "armsom,cm5-io",
   "cpu": { "count": 8, "minMHz": 1600, "note": "1608 MHz; CPU Maximum Frequency is added by branch cm5io-parity" },
-  "devmgrAllow": [],
+  "devmgrAllow": [
+    { "id": "SD\\VID_02D0&PID_AAE8&FN_[23]", "code": 28, "why": "BCM43752 SDIO functions 2 and 3: bcmwlwdi binds function 1 only, nothing binds these (Maskrom Studio self-test known list, every Windows build)" }
+  ],
   "gpu": { "clockMHz": 594, "wddmVersion": 20, "tempMaxC": 90, "note": "no 775 mV raise on this board: 594 MHz" },
   "display": { "refreshHz": 60 },
   "audio": {

@@ -106,7 +106,7 @@ those checks are a SKIP.
 
 | | TaishanPi 3M | CM5-IO | ROCK 4D |
 |---|---|---|---|
-| Device Manager whitelist | EC20 interface 4 (`USB\VID_2C7C&PID_0125&MI_04`) | none | AIC8800D80 USB Wi-Fi (`USB\VID_A69C`) |
+| Device Manager whitelist | EC20 interface 4 (`USB\VID_2C7C&PID_0125&MI_04`); Wi-Fi SDIO functions 2 and 3 with no driver (`SD\VID_02D0&PID_A9BF&FN_2`, `FN_3`) | Wi-Fi SDIO functions 2 and 3 with no driver (`SD\VID_02D0&PID_AAE8&FN_2`, `FN_3`) | AIC8800D80 USB Wi-Fi (`USB\VID_A69C`) |
 | GPU clock | 702 MHz | 594 MHz | 594 MHz |
 | Analog audio | required | optional (ES8388 on branch `cm5io-parity`) | required |
 | Wi-Fi / Bluetooth | optional / required | N-A | N-A (USB module, no driver on 23H2) |
