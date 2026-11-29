@@ -164,7 +164,10 @@ Check (Has $r 'WOULD delete task rk3576-drivers-restart-notice') 'removes the si
 
 Write-Host '--- 4. everything bound, the GPU on a newer package than expected'
 Reset-State 0
-$r = Invoke-Verify @{ inf = 'oem99.inf'; date = '2026-11-28'; version = '7.0.0.1'; problem = 0 } $user
+# A day after the package's own date: a fixed date stops being newer once the package is built later
+# (every run from 2026-11-29 on failed here, so the rolling release kept an 11-28 package).
+$newer = @{ inf = 'oem99.inf'; date = ([DateTime]$g.date).AddDays(1).ToString('yyyy-MM-dd'); version = $g.version; problem = 0 }
+$r = Invoke-Verify $newer $user
 Check (Has $r 'every device took its new driver') 'all done'
 Check (-not (Has $r 'WOULD mark*')) 'marks nothing'
 Check (Has $r 'WOULD delete task rk3576-drivers-verify') 'removes its task'
