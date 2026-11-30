@@ -312,7 +312,7 @@ static void
 ClearKeys(bwl_dev *Dev)
 {
     bwl_wlan *w = &Dev->Wlan;
-    static const u8 zero[6];
+    static const u8 zero[6] = { 0 };
     u8 k[WSEC_KEY_LEN];
     unsigned i, failed = 0;
 
