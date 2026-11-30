@@ -73,12 +73,14 @@ Into a Windows that is not running (from WinPE, `W:` holds `W:\Windows`):
 
 The board is `tspi3m`, `cm5io` or `rock4d`.
 
-## Wi-Fi firmware (Windows 10)
+## Wi-Fi firmware and Bluetooth patchram
 
 The Broadcom firmware may not be redistributed, so it is not in the
 package. `install-firmware.ps1` downloads it from pinned commits, checks its
 SHA-256 and writes it to `System32\drivers\brcm`; files already there are
-kept. `install.cmd` runs it when it installs `bcmwlwdi`: online always,
+kept. It also fetches the Bluetooth patchram (`BCM4345C5.hcd`,
+`BCM4362A2.hcd`); without it the controller runs its ROM firmware.
+`install.cmd` runs it when it installs `bcmwlwdi` or `bcm4345bt`: online always,
 offline when PowerShell and a network are there (a plain WinPE has neither).
 Otherwise run it after the first boot, as administrator, then restart:
 
