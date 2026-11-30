@@ -706,6 +706,21 @@ set_key(fake_chip *F, const unsigned char *k, unsigned len)
     klen = get_le32(k + 4);
     algo = get_le32(k + WSEC_KEY_ALGO);
     flags = get_le32(k + WSEC_KEY_FLAGS);
+    if (klen == 0 && algo == 0) {
+        /* a delete (brcmf_cfg80211_del_key): a group index, or index 0 with the peer */
+        if (idx > 3 || (memcmp(k + WSEC_KEY_EA, zero, 6) != 0 && idx != 0)) {
+            F->KeyErrors++;
+            return;
+        }
+        if (memcmp(k + WSEC_KEY_EA, zero, 6) != 0) {
+            memset(F->PairKey, 0, 16);
+        } else if (idx == F->GroupIdx) {
+            memset(F->GroupKey, 0, 16);
+            F->GroupIdx = 0;
+        }
+        F->KeysDeleted++;
+        return;
+    }
     if (F->Assoc < 0 || algo != CRYPTO_ALGO_AES_CCM || klen != 16) {
         F->KeyErrors++;
         return;
