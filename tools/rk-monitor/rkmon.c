@@ -1629,15 +1629,25 @@ static void WidgetDestroy(void)
 
 static void WidgetCreate(void)
 {
-    POINT pos = WidgetSavedPos();
-    HWND host = DesktopHost();
+    /* CreateWindowExW of a child of Explorer's desktop waits on Explorer,
+     * and the thread handles sent messages meanwhile: Explorer's
+     * TaskbarCreated at logon came in there and its WidgetCreate made a
+     * second widget, which the outer call then lost (never painted again). */
+    static BOOL creating;
+    POINT pos;
+    HWND host;
 
-    if (g_widget)
+    if (g_widget || creating)
         return;
+    creating = TRUE;
+    pos = WidgetSavedPos();
+    host = DesktopHost();
     /* at logon Explorer may not have made the desktop yet: wait for it
      * (WidgetTick tries every second) rather than show the fallback */
-    if (!host && GetTickCount64() - g_startTick < 60000)
+    if (!host && GetTickCount64() - g_startTick < 60000) {
+        creating = FALSE;
         return;
+    }
     if (host && !g_childFailed) {
         /* a child of the desktop's icon window (see DesktopHost); a layered
          * child needs the Windows 8+ entry in the manifest, which it has */
@@ -1654,6 +1664,7 @@ static void WidgetCreate(void)
     if (!g_widget)      /* no desktop window: a bottom-most top-level window (Win+D hides it) */
         g_widget = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, WIDGET_CLASS, APP_NAME,
                                    WS_POPUP, pos.x, pos.y, 1, 1, NULL, NULL, GetModuleHandleW(NULL), NULL);
+    creating = FALSE;
     if (!g_widget)
         return;
     WidgetApplyClickThrough();
