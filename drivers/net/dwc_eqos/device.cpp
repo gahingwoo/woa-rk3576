@@ -278,7 +278,7 @@ DeviceDump20(_In_ DeviceContext const* context, _In_z_ char const* where)
 
     DbgPrintEx(DPFLTR_IHVNETWORK_ID, DPFLTR_ERROR_LEVEL,
         "dwc_eqos: %s: PHY1 BMCR 0x%04x BMSR 0x%04x STAT 0x%04x; isr %u/%u ignored, dpc link %u rx %u tx %u abn %u fbe %u, "
-        "rx frags %u, tx frags %u, filter 0x%x\n",
+        "rx frags %u, tx frags %u, starved kicks %u, filter 0x%x\n",
         where,
         DeviceMdioRead20(regs, 1, 0),
         DeviceMdioRead20(regs, 1, 1),
@@ -287,6 +287,7 @@ DeviceDump20(_In_ DeviceContext const* context, _In_z_ char const* where)
         context->dpcLinkState, context->dpcRx, context->dpcTx,
         context->dpcAbnormalStatus, context->dpcFatalBusError,
         context->rxDoneFragments, context->txDoneFragments,
+        context->rxStarvedKicks,
         context->packetFilter20);
 }
 
@@ -2322,6 +2323,11 @@ PerfDataInit(
     data->RxOwnDescriptors = context->rxOwnDescriptors;
     data->RxDoneFragments = context->rxDoneFragments;
     data->TxDoneFragments = context->txDoneFragments;
+#if DWC_EQOS_NETCX20
+    data->RxStarvedKicks = context->rxStarvedKicks;
+#else
+    data->RxStarvedKicks = 0;
+#endif
 }
 
 // Implements the performance counter callback for a given DataType.

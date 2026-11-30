@@ -461,6 +461,15 @@
             type="perf_counter_rawcount"
             uri="uri:opensource/dwc_eqos/perf/debug/TxDoneFragments"
             />
+          <counter
+            detailLevel="standard"
+            field="RxStarvedKicks"
+            id="10"
+            name="RxStarvedKicks"
+            nameID="280"
+            type="perf_counter_rawcount"
+            uri="uri:opensource/dwc_eqos/perf/debug/RxStarvedKicks"
+            />
         </counterSet>
 
       </provider>
