@@ -338,9 +338,10 @@ jobs:
               } elseif ($stage -or $fw) { $o | Out-Host; throw "$($case[0]) $($case[1]): $d planned" }
             }
           }
-          # Bluetooth without bcmwlwdi (Windows 11): the same script fetches
-          # the patchram; with bcmwlwdi it runs once, not twice.
-          foreach ($case in @(@('tspi3m', 22631, 'bcm4345bt'), @('tspi3m', 19045, 'bcmwlwdi'))) {
+          # Bluetooth and a Wi-Fi driver on one board (bcmwlwifi on Windows 11,
+          # bcmwlwdi on Windows 10): the same script fetches the Wi-Fi files
+          # and the patchram, and runs once, not twice.
+          foreach ($case in @(@('tspi3m', 22631, 'bcmwlwifi'), @('tspi3m', 19045, 'bcmwlwdi'))) {
             $o = & powershell -NoProfile -ExecutionPolicy Bypass -File pkg\rk3576-drivers\install-online.ps1 -Board $case[0] -Plan -Build $case[1]
             if ($LASTEXITCODE -ne 0) { $o | Out-Host; throw "$($case[0]) plan for $($case[1]): exit $LASTEXITCODE" }
             $fw = @($o | Where-Object { $_ -like '*: would run install-firmware.ps1 *' })
