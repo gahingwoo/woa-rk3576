@@ -35,6 +35,15 @@ rem <board> is tspi3m, cm5io or rock4d. boards\<board>.txt lists the driver
 rem folders installed by default, boards\<board>-optional.txt the ones added
 rem with /optional (untested on that board). manifest.json says what each is.
 rem
+rem Offline, DISM only adds the packages to the image's DriverStore. An
+rem image that already has the SD/eMMC hosts (dwcsdhc, dwcmshc) installed
+rem keeps their service ImagePath unless DISM moves it; that has not been
+rem checked on a board (install-online.ps1 step 3b says why it matters:
+rem dwcmshc is one service for the SD slot and the SDIO host). After the
+rem first boot, install.cmd /online <board> points those services at the
+rem newest staged image when they are not on it, and does nothing when they
+rem are.
+rem
 rem The packages are test-signed: the Windows needs test signing on
 rem (bcdedit /set testsigning on). Offline, the certificates are not trusted
 rem by this script (Maskrom Studio writes them into the image); Windows then
@@ -101,6 +110,7 @@ if defined NV (
 )
 if defined WIFI call :wifi_firmware
 echo RK3576 drivers %VER% added to %T%\.
+echo If %T%\ already had RK3576 drivers: after its first boot, run install.cmd /online %B% once, which moves the SD/eMMC host services to the new image if DISM did not and removes the audio devices an older package left behind.
 exit /b 0
 
 :wifi_firmware

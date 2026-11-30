@@ -48,20 +48,34 @@ Into a running Windows, from an administrator prompt, then restart:
     shutdown /r /t 0
 
 This stages the drivers (`pnputil /add-driver`, never `/install`: nothing
-starts now) and marks the present devices with no driver or an older one
-for reinstall at the next boot. It never marks the SD/eMMC hosts (dwcsdhc,
-dwcmshc), which Windows may run from, nor the Ethernet adapter unless it has
-no driver; their new drivers are staged only and come in with an offline
-install.
+starts now) and marks the devices with no driver or an older one for
+reinstall at the next boot, including devices that are not present now
+(they reinstall when they come back). It never marks the SD/eMMC hosts
+(dwcsdhc, dwcmshc), which Windows may run from, nor the Ethernet adapter
+unless it has no driver. For the SD/eMMC hosts it points the service's
+ImagePath at the new package's `.sys` in the DriverStore instead, so every
+device of the service loads the new image at the next boot. It does that
+only when the new INF is the old one with a new DriverVer; otherwise the
+new driver comes in with an offline install. The log has the command to
+undo it from WinPE. While no device is bound to the new package, do not
+delete it from the DriverStore (`pnputil /delete-driver`): the service runs
+from it.
 
 Two minutes after that restart a SYSTEM task (`rk3576-drivers-verify`)
 checks that every marked device took its new driver, and every other
 present device the package matches (one may come back under another
-instance ID after the restart). One that did not is
+instance ID after the restart), and that `sc qc` shows the SD/eMMC host
+services on their new image. A device that did not is
 marked once more and needs one more restart: the task restarts Windows by
 itself only when nobody is signed in, and otherwise says so (a message, a
 notice at sign-in, the Application event log). Then it removes itself. Its
 log is `%ProgramData%\RK3576\drivers\verify-bound.log`.
+
+Updating from a package before 0.6.1 also leaves the old audio devices
+(`CSAUDIO\RK&CLTR\0` and the like) behind, and Windows numbers the new
+endpoints after them ("Microphone (4- Rockchip I2S Audio (WDM))"). The same
+task removes the old non-present instances and their endpoints and
+renumbers the names; they show at the next restart.
 
 To see what would be marked, without changing anything:
 
@@ -70,6 +84,12 @@ To see what would be marked, without changing anything:
 Into a Windows that is not running (from WinPE, `W:` holds `W:\Windows`):
 
     install.cmd W:\ cm5io
+
+DISM puts the packages into the image's DriverStore. Whether it moves an
+existing SD/eMMC host service to the new image has not been checked on a
+board: after the first boot, `install.cmd /online <board>` points it there
+if it is not (and does nothing if it is), and removes the old audio
+devices (see above).
 
 The board is `tspi3m`, `cm5io` or `rock4d`.
 

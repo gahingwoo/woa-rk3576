@@ -28,6 +28,37 @@
 #    otherwise it tells the user (msg, a notice at sign-in, the Application
 #    event log) and does not restart. Not done after the retry: logs it and
 #    removes the task.
+# A device expected.json says was not present at the install ("absent":
+# true, marked so it reinstalls when it comes back) is reported as such
+# while it is still absent, and checked like the others once it is back.
+# 2a. The storage hosts' services install-online.ps1 pointed at a new image
+#    (expected.json "services"): `sc qc <service>` BINARY_PATH_NAME must
+#    still be that path and the file must be there. Otherwise it says so
+#    (log and an Application event); it does not change the service or
+#    restart for it (install.cmd /online again sets it).
+# 2b. The audio devices an older package left behind (expected.json
+#    "audio": true). rk3xi2sbus names each SAI's audio child after the SAI's
+#    MMIO base (CSAUDIO\RK&CLTR\2A610000); a package from before that named
+#    them 0 or 3&...&0&0. After the update the old instances stay as
+#    non-present devices, with their non-present endpoints
+#    (SWD\MMDEVAPI\...), and Windows numbers the new endpoints after them:
+#    "Microphone (4- Rockchip I2S Audio (WDM))" (2026-11-30, both boards).
+#    The number comes from a property of the audio device,
+#    {b3f8fa53-0004-438e-9003-51a46e139bfc},7 (0: none, n: "n+1- "), given
+#    once when the device first arrives (the lowest one no device of that
+#    name has) and kept. So this:
+#    - removes (pnputil /remove-device) each non-present CSAUDIO\RK&CLTR
+#      instance whose SAI (its last parent) has a present one now, and the
+#      non-present endpoints of those; it checks each is still not present
+#      just before. A present device, or a non-present one of a present
+#      audio device (an unplugged jack), is never removed;
+#    - then gives each present audio device whose number is out of range
+#      (as high as the count of the instances left, or more) the lowest
+#      free one, so the two SAIs are back to "" and "2- " as before the
+#      update. The endpoints take the names at the next boot.
+#    It does not restart the audio services: on the TaishanPi 3M (Windows
+#    10) stopping Audiosrv and AudioEndpointBuilder hung the board until the
+#    watchdog reset it, three times out of three (2026-11-30).
 # Never re-marked whatever expected.json says: the SD/eMMC hosts (dwcsdhc,
 # dwcmshc), and the Ethernet adapter (dwc_eqos, dwc_eqos10) once it has any
 # driver.
@@ -44,7 +75,10 @@
 # "2026-11-27", "version": "5.59.40.53", "problem": 0}, ...}, "owners":
 # ["S-1-5-18", "S-1-5-21-..."]}; a device missing from "devices" is absent,
 # one with no "inf" has no driver; "ids": [...] on a device makes it present
-# for the match scan.
+# for the match scan. "services": {"<service>": "<BINARY_PATH_NAME>"} stands
+# in for sc qc (a service missing from it is not installed). "pnp":
+# [{"id", "present": true or false, "parent", "index", "name"}] stands in
+# for the audio devices and endpoints of step 2b.
 # Log: verify-bound.log next to this script.
 #
 # Copyright (c) 2026 Ga Hing Woo <gahing@gahingwoo.com>
@@ -133,6 +167,63 @@ function Get-OwnerSids {
     $r
 }
 
+# System32 as this process can open it: Sysnative from an x86 PowerShell
+# (Windows 10 on Arm), which sees SysWOW64 as System32.
+$Sys = Join-Path $env:SystemRoot 'System32'
+if (-not [Environment]::Is64BitProcess) {
+    $n = Join-Path $env:SystemRoot 'Sysnative'
+    if (Test-Path -LiteralPath $n) { $Sys = $n }
+}
+
+# BINARY_PATH_NAME of `sc qc <name>`, $null without the service. The 64-bit
+# registry view's ImagePath when sc's output has no such line.
+function Get-BinaryPath([string]$name) {
+    if ($sim) {
+        $p = $null
+        if ($sim.PSObject.Properties['services']) { $p = $sim.services.PSObject.Properties[$name] }
+        if ($p) { return [string]$p.Value }
+        return $null
+    }
+    # No 2> here: under Stop, Windows PowerShell 5.1 turns a native
+    # stderr line into an error. sc writes its failures to stdout.
+    $o = @(& (Join-Path $Sys 'sc.exe') qc $name)
+    if ($LASTEXITCODE -eq 0) {
+        foreach ($l in $o) { if ($l -match '^\s*BINARY_PATH_NAME\s*:\s*(.+?)\s*$') { return $Matches[1] } }
+    }
+    $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, [Microsoft.Win32.RegistryView]::Registry64)
+    $k = $base.OpenSubKey("SYSTEM\CurrentControlSet\Services\$name")
+    if (-not $k) { $base.Close(); return $null }
+    try { return $k.GetValue('ImagePath', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) }
+    finally { $k.Close(); $base.Close() }
+}
+
+# An ImagePath or BINARY_PATH_NAME relative to the Windows folder, without
+# quotes, \??\ and the \SystemRoot\ prefix, for comparing two of them. sc
+# qc puts \SystemRoot\ in front of a boot-start driver's ImagePath that
+# already has it: 2026-11-30, CM5-IO, Windows 11 23H2, dwcsdhc (BOOT_START)
+# with ImagePath \SystemRoot\System32\DriverStore\...\dwcsdhc.sys showed
+# BINARY_PATH_NAME \SystemRoot\\SystemRoot\System32\..., while the loader
+# had loaded that file. A relative ImagePath (System32\...) is the same file.
+function Get-ImageRel([string]$image) {
+    $p = $image.Trim().Trim('"')
+    if ($p.StartsWith('\??\')) { $p = $p.Substring(4) }
+    $win = $env:SystemRoot.TrimEnd('\') + '\'
+    do {
+        $q = $p
+        $p = $p -replace '^\\SystemRoot\\', '' -replace '^%SystemRoot%\\', ''
+        if ($p.StartsWith($win, [StringComparison]::OrdinalIgnoreCase)) { $p = $p.Substring($win.Length) }
+    } while ($p -ne $q)
+    $p
+}
+
+# The file an ImagePath names (\SystemRoot\System32\... through $Sys).
+function Resolve-ImageFile([string]$image) {
+    $p = Get-ImageRel $image
+    if ($p -match '^System32\\(.*)$') { return (Join-Path $Sys $Matches[1]) }
+    if ($p -notmatch '^[A-Za-z]:\\|^\\\\') { return (Join-Path $env:SystemRoot $p) }
+    $p
+}
+
 function Act([string]$what, [scriptblock]$do) {
     if ($sim) { Say "WOULD $what"; return }
     try { & $do } catch { Say "  failed: $what ($_)" }
@@ -146,6 +237,95 @@ function Remove-Tasks {
 
 function Write-Event([string]$type, [string]$text) {
     Act "log event ($type): $text" { & eventcreate /l APPLICATION /so RK3576-drivers /t $type /id 100 /d $text | Out-Null }
+}
+
+# 2b. The audio devices and their endpoints: Id, Present, Parent, Index
+# (the endpoint name number), Name.
+$AudioPrefix = 'CSAUDIO\RK&CLTR\'
+$EndpointPrefix = 'SWD\MMDEVAPI\'
+$NameIndexKey = '{B3F8FA53-0004-438E-9003-51A46E139BFC} 7'
+function Get-AudioNodes {
+    if ($sim) {
+        if (-not $sim.PSObject.Properties['pnp']) { return @() }
+        return @($sim.pnp | ForEach-Object {
+            $ix = $null
+            if ($_.PSObject.Properties['index'] -and $null -ne $_.index) { $ix = [int]$_.index }
+            [pscustomobject]@{ Id = $_.id; Present = [bool]$_.present; Parent = "$($_.parent)"; Index = $ix; Name = "$($_.name)" }
+        })
+    }
+    @(Get-PnpDevice -ErrorAction SilentlyContinue | Where-Object {
+        $_.InstanceId.StartsWith($AudioPrefix, [StringComparison]::OrdinalIgnoreCase) -or $_.InstanceId.StartsWith($EndpointPrefix, [StringComparison]::OrdinalIgnoreCase)
+    } | ForEach-Object {
+        $p = @{}
+        foreach ($x in Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName 'DEVPKEY_Device_Parent', $NameIndexKey -ErrorAction SilentlyContinue) { $p[$x.KeyName] = $x.Data }
+        $ix = $null
+        if ($null -ne $p[$NameIndexKey]) { $ix = [int]$p[$NameIndexKey] }
+        [pscustomobject]@{ Id = $_.InstanceId; Present = [bool]$_.Present; Parent = "$($p['DEVPKEY_Device_Parent'])"; Index = $ix; Name = $_.FriendlyName }
+    })
+}
+
+# Sets the endpoint name number of a present device (DEVPROP_TYPE_UINT32).
+function Set-NameIndex([string]$id, [int]$value) {
+    if (-not ('Rk3576.CmProp' -as [type])) {
+        Add-Type -Namespace Rk3576 -Name CmProp -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)] public struct DEVPROPKEY { public Guid fmtid; public uint pid; }
+[DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] public static extern uint CM_Locate_DevNodeW(out uint dn, string id, uint flags);
+[DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] public static extern uint CM_Set_DevNode_PropertyW(uint dn, ref DEVPROPKEY key, uint type, byte[] buf, uint size, uint flags);
+'@
+    }
+    $dn = [uint32]0
+    $r = [Rk3576.CmProp]::CM_Locate_DevNodeW([ref]$dn, $id, 0)
+    if ($r -ne 0) { throw ('CM_Locate_DevNode {0}: 0x{1:x}' -f $id, $r) }
+    $k = New-Object Rk3576.CmProp+DEVPROPKEY
+    $k.fmtid = [guid]'b3f8fa53-0004-438e-9003-51a46e139bfc'
+    $k.pid = 7
+    $r = [Rk3576.CmProp]::CM_Set_DevNode_PropertyW($dn, [ref]$k, 7, [BitConverter]::GetBytes([uint32]$value), 4, 0)
+    if ($r -ne 0) { throw ('CM_Set_DevNode_Property {0}: 0x{1:x}' -f $id, $r) }
+}
+
+function Invoke-AudioCleanup {
+    $nodes = @(Get-AudioNodes)
+    $audio = @($nodes | Where-Object { $_.Id.StartsWith($AudioPrefix, [StringComparison]::OrdinalIgnoreCase) })
+    $live = @{}
+    foreach ($a in $audio) { if ($a.Present -and $a.Parent) { $live[$a.Parent.ToUpperInvariant()] = $a.Id } }
+    $stale = @($audio | Where-Object { -not $_.Present -and $_.Parent -and $live.ContainsKey($_.Parent.ToUpperInvariant()) })
+    $staleIds = @{}
+    foreach ($s in $stale) { $staleIds[$s.Id.ToUpperInvariant()] = $true }
+    $eps = @($nodes | Where-Object { $_.Id.StartsWith($EndpointPrefix, [StringComparison]::OrdinalIgnoreCase) -and -not $_.Present -and $_.Parent -and $staleIds.ContainsKey($_.Parent.ToUpperInvariant()) })
+    Say "audio: $(@($audio | Where-Object { $_.Present }).Count) present, $(@($audio | Where-Object { -not $_.Present }).Count) not present; $($stale.Count) left behind by an older package, with $($eps.Count) endpoint(s)"
+    $removed = @{}
+    foreach ($n in @($eps) + @($stale)) {
+        $why = if ($staleIds.ContainsKey($n.Id.ToUpperInvariant())) { "replaced by $($live[$n.Parent.ToUpperInvariant()])" } else { "endpoint of $($n.Parent)" }
+        if ($sim) { Say "WOULD remove-device $($n.Id) (not present, $why)"; $removed[$n.Id.ToUpperInvariant()] = $true; continue }
+        # Still not present? Never remove a present device.
+        $d = Get-PnpDevice -InstanceId $n.Id -ErrorAction SilentlyContinue
+        if (-not $d -or $d.Present) { Say "audio: $($n.Id) is present now or gone; left alone"; continue }
+        $o = @(& (Join-Path $Sys 'pnputil.exe') /remove-device $n.Id)
+        if ($LASTEXITCODE -eq 0) { Say "audio: removed $($n.Id) (not present, $why)"; $removed[$n.Id.ToUpperInvariant()] = $true }
+        else { Say "audio: pnputil /remove-device $($n.Id) failed (exit $LASTEXITCODE): $(($o | Where-Object { $_ }) -join ' ')" }
+    }
+    # The numbers: the instances left keep theirs while in range; a present
+    # one out of range takes the lowest free one, in the order of its old one.
+    $left = @($audio | Where-Object { -not $removed.ContainsKey($_.Id.ToUpperInvariant()) })
+    $taken = @{}
+    $move = @()
+    foreach ($a in @($left | Sort-Object @{ e = { if ($null -eq $_.Index) { [int]::MaxValue } else { $_.Index } } }, Id)) {
+        if ($null -eq $a.Index) { continue }
+        if ($a.Index -lt $left.Count -and -not $taken.ContainsKey($a.Index)) { $taken[$a.Index] = $true }
+        elseif ($a.Present) { $move += $a }
+    }
+    foreach ($a in $move) {
+        $to = 0
+        while ($taken.ContainsKey($to)) { $to++ }
+        $taken[$to] = $true
+        $shown = { param($i) if ($i) { "`"$($i + 1)- `"" } else { 'none' } }
+        $what = "set the endpoint name number of $($a.Id) from $($a.Index) to $to (prefix $(& $shown $a.Index) -> $(& $shown $to); the endpoints take it at the next boot)"
+        if ($sim) { Say "WOULD $what"; continue }
+        try { Set-NameIndex $a.Id $to; Say "audio: $what" } catch { Say "audio: could not $what ($_)" }
+    }
+    foreach ($e in @($nodes | Where-Object { $_.Present -and $_.Id.StartsWith($EndpointPrefix, [StringComparison]::OrdinalIgnoreCase) -and $_.Parent.StartsWith($AudioPrefix, [StringComparison]::OrdinalIgnoreCase) })) {
+        Say "audio: endpoint $($e.Name) [$($e.Id)]"
+    }
 }
 
 Say "verify-bound $(Get-Date -Format s)$(if ($sim) { ' (simulated)' })"
@@ -205,12 +385,34 @@ try {
         Say "$($found.Count) other present device(s) matched by a staged INF"
     }
 
+    # 2a. The services pointed at a new image.
+    $svcBad = @()
+    foreach ($sv in @($exp.services | Where-Object { $_ })) {
+        $now = Get-BinaryPath $sv.service
+        $tag = "service $($sv.service) ($($sv.dir))"
+        if (-not $now) { Say "${tag}: not installed; wants $($sv.image)"; $svcBad += $sv.service; continue }
+        if ((Get-ImageRel $now) -ine (Get-ImageRel $sv.image)) { Say "${tag}: BINARY_PATH_NAME is $now, wants $($sv.image) (the $($sv.inf) $($sv.date),$($sv.version) package); not changed here, install.cmd /online sets it again"; $svcBad += $sv.service; continue }
+        if (-not $sim -and -not (Test-Path -LiteralPath (Resolve-ImageFile $now))) { Say "${tag}: BINARY_PATH_NAME $now, but there is no such file"; $svcBad += $sv.service; continue }
+        Say "${tag}: done, BINARY_PATH_NAME $now"
+    }
+    if ($svcBad.Count) {
+        Write-Event 'WARNING' "RK3576 drivers $($exp.package): the service(s) $($svcBad -join ', ') do not run the image this package set up. See $logFile."
+    }
+
+    if ($exp.PSObject.Properties['audio'] -and $exp.audio) {
+        try { Invoke-AudioCleanup } catch { Say "audio: the clean-up did not run ($_)" }
+    }
+
     $bad = New-Object System.Collections.ArrayList
     foreach ($e in @($exp.devices | Where-Object { $_ }) + $found) {
         $want = ConvertTo-Ver $e.date $e.version
         $wtext = '{0} {1},{2}' -f $e.inf, $e.date, $e.version
         $b = Get-Bound $e.id
-        if (-not $b) { Say "$($e.id) ($($e.dir)): absent, not checked"; continue }
+        if (-not $b) {
+            if ($e.PSObject.Properties['absent'] -and $e.absent) { Say "$($e.id) ($($e.dir)): absent, marked at the install; still absent, not checked (it takes $wtext when it comes back)" }
+            else { Say "$($e.id) ($($e.dir)): absent, not checked" }
+            continue
+        }
         $btext = if ($b.Inf) { '{0} {1:yyyy-MM-dd},{2}' -f $b.Inf, $b.Date, $b.Version } else { 'no driver' }
         if ($b.Problem) { $btext += ", problem $($b.Problem)" }
         if ($b.Inf -and -not (Test-Older $b $want)) { Say "$($e.id) ($($e.dir)): done [$btext]"; continue }
