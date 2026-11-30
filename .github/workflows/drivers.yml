@@ -316,14 +316,23 @@ jobs:
               if ($fw -notlike "*-Chip $($case[2]) *") { $o | Out-Host; throw "$($case[0]) $($case[1]): firmware step: $fw" }
             } elseif ($stage -or $fw) { $o | Out-Host; throw "$($case[0]) $($case[1]): bcmwlwdi planned" }
           }
+          # Bluetooth without bcmwlwdi (Windows 11): the same script fetches
+          # the patchram; with bcmwlwdi it runs once, not twice.
+          foreach ($case in @(@('tspi3m', 22631, 'bcm4345bt'), @('tspi3m', 19045, 'bcmwlwdi'))) {
+            $o = & powershell -NoProfile -ExecutionPolicy Bypass -File pkg\rk3576-drivers\install-online.ps1 -Board $case[0] -Plan -Build $case[1]
+            if ($LASTEXITCODE -ne 0) { $o | Out-Host; throw "$($case[0]) plan for $($case[1]): exit $LASTEXITCODE" }
+            $fw = @($o | Where-Object { $_ -like '*: would run install-firmware.ps1 *' })
+            if ($fw.Count -ne 1 -or $fw[0] -notlike "$($case[2]): would run install-firmware.ps1 -Chip 43456 *") { $o | Out-Host; throw "$($case[0]) $($case[1]): firmware steps: $fw" }
+          }
           $o = & powershell -NoProfile -ExecutionPolicy Bypass -File pkg\rk3576-drivers\install-online.ps1 -Board nosuch -Plan
           if ($LASTEXITCODE -ne 2) { throw "an unknown board should exit 2, got $LASTEXITCODE" }
           $global:LASTEXITCODE = 0
       - name: Wi-Fi firmware script, twice into a stand-in Windows (Windows PowerShell 5.1)
         shell: powershell
         run: |
-          # The first run downloads and checks the pinned files, the second
-          # keeps them and downloads nothing (install.cmd, then Maskrom
+          # The first run downloads and checks the pinned files (three for
+          # Wi-Fi, the Bluetooth patchram), the second keeps them and
+          # downloads nothing (install.cmd, then Maskrom
           # Studio's first boot, may both run it).
           $win = Join-Path $env:RUNNER_TEMP 'fakewin\Windows'
           New-Item -ItemType Directory -Force -Path "$win\System32\config" | Out-Null
@@ -336,12 +345,14 @@ jobs:
               if ($rc -ne 0) { throw "BCM$chip pass ${pass}: exit $rc" }
               $dl = @($o | Where-Object { $_ -like 'Downloading *' }).Count
               $kept = @($o | Where-Object { $_ -like '* is already in place (SHA-256 ok)' }).Count
-              if ($pass -eq 1 -and $dl -ne 3) { throw "BCM$chip pass 1: $dl downloads, want 3" }
-              if ($pass -eq 2 -and ($dl -ne 0 -or $kept -ne 3)) { throw "BCM$chip pass 2: $dl downloads, $kept kept, want 0 and 3" }
+              if ($pass -eq 1 -and $dl -ne 4) { throw "BCM$chip pass 1: $dl downloads, want 4" }
+              if ($pass -eq 2 -and ($dl -ne 0 -or $kept -ne 4)) { throw "BCM$chip pass 2: $dl downloads, $kept kept, want 0 and 4" }
             }
             foreach ($ext in 'bin', 'clm_blob', 'txt') {
               if (-not (Test-Path "$win\System32\drivers\brcm\brcmfmac$chip-sdio.$ext")) { throw "no brcmfmac$chip-sdio.$ext" }
             }
+            $hcd = @{ '43456' = 'BCM4345C5.hcd'; '43752' = 'BCM4362A2.hcd' }[$chip]
+            if (-not (Test-Path "$win\System32\drivers\brcm\$hcd")) { throw "no $hcd" }
           }
           $global:LASTEXITCODE = 0
       - name: Follow-up check against the real INFs (Windows PowerShell 5.1)

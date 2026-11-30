@@ -26,7 +26,9 @@ rem downloads it (pinned, SHA-256 checked) into the target's
 rem System32\drivers\brcm, -Chip 43456 or 43752. /online runs it from
 rem install-online.ps1; offline it runs here when PowerShell and a network
 rem are there (not in a plain WinPE), and otherwise says to run it after the
-rem first boot. Either way the drivers are installed.
+rem first boot. Either way the drivers are installed. The same run fetches
+rem the module's Bluetooth patchram for bcm4345bt, so it also runs when only
+rem bcm4345bt is in the selection (Windows 11).
 rem
 rem <board> is tspi3m, cm5io or rock4d. boards\<board>.txt lists the driver
 rem folders installed by default, boards\<board>-optional.txt the ones added
@@ -87,9 +89,10 @@ rem rk3xnvme in the selection (Windows 10): win10-nvme.cmd keeps stornvme off
 rem the NVMe controller, where it faults (bugcheck 0x7E).
 set NV=
 for %%L in (%LISTS%) do findstr /x /i "rk3xnvme" %%L >nul 2>&1 && set NV=1
-rem bcmwlwdi in the selection: its firmware (see the top).
+rem bcmwlwdi or bcm4345bt in the selection: the module's firmware, Wi-Fi
+rem files and Bluetooth patchram (see the top).
 set WIFI=
-for %%L in (%LISTS%) do findstr /x /i "bcmwlwdi" %%L >nul 2>&1 && set WIFI=1
+for %%L in (%LISTS%) do findstr /x /i "bcmwlwdi bcm4345bt" %%L >nul 2>&1 && set WIFI=1
 if exist "%SEL%" del "%SEL%" >nul 2>&1
 if not "%E%"=="0" exit /b 1
 if defined NV (
@@ -107,12 +110,12 @@ if "%CHIP%"=="" exit /b 0
 set FWLATER=after the first boot, from an administrator prompt with a network: powershell -ExecutionPolicy Bypass -File install-firmware.ps1 -Chip %CHIP% ^(then restart^)
 call :native_ps
 if not defined PS (
-  echo Wi-Fi firmware not installed: no PowerShell here. Run it !FWLATER!.
+  echo Wi-Fi firmware and Bluetooth patchram not installed: no PowerShell here. Run it !FWLATER!.
   exit /b 0
 )
-echo Wi-Fi firmware ^(BCM%CHIP%^) into %T%\Windows\System32\drivers\brcm.
+echo Wi-Fi firmware and Bluetooth patchram ^(BCM%CHIP%^) into %T%\Windows\System32\drivers\brcm.
 "%PS%" -NoProfile -ExecutionPolicy Bypass -File "%HERE%install-firmware.ps1" -Chip %CHIP% -WindowsDir "%T%\Windows"
-if errorlevel 1 echo Wi-Fi firmware not installed. Run it !FWLATER!.
+if errorlevel 1 echo Wi-Fi firmware and Bluetooth patchram not installed. Run it !FWLATER!.
 exit /b 0
 
 :native_ps

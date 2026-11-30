@@ -2,7 +2,15 @@
 # where the driver looks for it: the BCM43456 (TaishanPi 3M, default) or,
 # with -Chip 43752, the BCM43752 (ArmSoM CM5 on the CM5-IO).
 #
-# The three files are Broadcom/Cypress/Synaptics firmware and AMPAK board
+# It also fetches the Bluetooth patchram of the same module for bcm4345bt:
+# BCM4345C5.hcd (-Chip 43456) or BCM4362A2.hcd (-Chip 43752), the files and
+# hashes of drivers/bluetooth/bcm4345bt/install-firmware.ps1 (-Source ampak).
+# Without it the controller runs its ROM firmware. A TaishanPi 3M installed
+# by the driver package (Windows 10, 2026-11-30) had no patchram: a
+# Bluetooth LE mouse and keyboard paired and showed "Connected" but gave no
+# input. The package runs only this script, so the patchram comes with it.
+#
+# The Wi-Fi files are Broadcom/Cypress/Synaptics firmware and AMPAK board
 # data. None of them is part of this repository or its driver packages. This
 # script downloads them on the machine it runs on, from pinned commits, and
 # refuses any file whose SHA-256 is not the one written here.
@@ -24,7 +32,8 @@
 #
 # Files already in place with the pinned SHA-256 are kept, nothing is
 # downloaded for them: a second run (install.cmd, Maskrom Studio's first
-# boot) is quick and works offline. It exits 0 when all three are in place.
+# boot) is quick and works offline. It exits 0 when all four (the three
+# Wi-Fi files and the patchram) are in place.
 #
 #   -Chip 43752      the CM5-IO's files, all three from armbian/firmware at
 #                    the same commit: AMPAK's AP6275S (BCM43752 rev 2) build,
@@ -83,12 +92,23 @@ $files = @{
     )
 }
 
+# The module's Bluetooth patchram, whatever -Source says for Wi-Fi.
+$patchram = @{
+    '43456' = @{ Name = 'BCM4345C5.hcd'; Size = 45667
+                 Url = 'https://raw.githubusercontent.com/armbian/firmware/6b6f053f6089e08dd2a675cda1ec813de2e842e2/brcm/BCM4345C5.hcd'
+                 Sha256 = 'F67164F0EDA8D4CA96305E177A61542BF8B470F2F1C456B66FE8C660650F1C7A' }
+    '43752' = @{ Name = 'BCM4362A2.hcd'; Size = 80602
+                 Url = 'https://raw.githubusercontent.com/armbian/firmware/db8cc456dad5ad511b04f8a5130acda392cad20b/brcm/BCM4362A2.hcd'
+                 Sha256 = '18901A5BEF1D418B6895E92D0AFAE36234F4160B237465DFCA3D75E9844E93EF' }
+}
+
 if ($Chip -eq '43752') {
     if ($Source -ne 'armbian') { throw "-Source $Source has no files for the BCM43752; use armbian" }
     $set = 'armbian43752'
 } else {
     $set = $Source
 }
+$want = @($files[$set]) + $patchram[$Chip]
 
 # An x86 PowerShell (what Windows 10 on Arm starts by default, over SSH
 # too) sees System32 redirected to SysWOW64: the files would land where the
@@ -113,9 +133,14 @@ if ($Dir -ne '') {
         Copy-Item -LiteralPath $src -Destination (Join-Path $destDir $n) -Force
         Write-Host "Installed $n from $Dir"
     }
+    $bt = $patchram[$Chip].Name
+    if (Test-Path -LiteralPath (Join-Path $Dir $bt)) {
+        Copy-Item -LiteralPath (Join-Path $Dir $bt) -Destination (Join-Path $destDir $bt) -Force
+        Write-Host "Installed $bt from $Dir"
+    }
 } else {
     $need = @()
-    foreach ($f in $files[$set]) {
+    foreach ($f in $want) {
         $have = Join-Path $destDir $f.Name
         if ((Test-Path -LiteralPath $have) -and (Get-Item -LiteralPath $have).Length -eq $f.Size -and
             (Get-FileHash -Algorithm SHA256 -LiteralPath $have).Hash -eq $f.Sha256) {
@@ -125,7 +150,7 @@ if ($Dir -ne '') {
         }
     }
     if (-not $need) {
-        Write-Host "The BCM$Chip Wi-Fi firmware is installed in $destDir."
+        Write-Host "The BCM$Chip Wi-Fi firmware and Bluetooth patchram are installed in $destDir."
         exit 0
     }
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -147,4 +172,4 @@ if ($Dir -ne '') {
 # The driver reads the files when it starts. Restart Windows rather than
 # disabling and enabling the device: a second start on a chip that is
 # already running firmware has not been tried on the board.
-Write-Host 'Done. Restart Windows for bcmwlsdio to load the files.'
+Write-Host 'Done. Restart Windows for the Wi-Fi and Bluetooth drivers to load the files.'

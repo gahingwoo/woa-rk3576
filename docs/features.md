@@ -53,10 +53,10 @@ the TaishanPi 3M. On the CM5-IO (BCM4362A2) the radio starts on Windows 10
 and 11; pairing not tried. No voice calls or headset microphones (SCO goes
 over a PCM link with no driver).
 
-1. Fetch the patchram once with the driver's `install-firmware.ps1` (CM5-IO:
-   `-Chip 4362a2`; it downloads it and checks its SHA-256; it cannot be
-   shipped here).
-2. Install the bcm4345bt package ([drivers](drivers.md)).
+The driver package's `install.cmd` fetches the patchram (it cannot be
+shipped here); without it the controller runs its ROM firmware. Installing
+bcm4345bt by hand: fetch it once with the driver's `install-firmware.ps1`
+(CM5-IO: `-Chip 4362a2`), then install the package ([drivers](drivers.md)).
 
 ## Video decoder
 

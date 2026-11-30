@@ -18,8 +18,10 @@
 #    On Windows 10 the same task also removes stornvme.inf from the
 #    DriverDatabase entry for PCI\CC_010802 when rk3xnvme is in the list,
 #    so the NVMe controller takes rk3xnvme (see rk3xnvme's README).
-# 3a. Wi-Fi on Windows 10 (bcmwlwdi in the list): runs install-firmware.ps1
-#    -Chip 43456 (TaishanPi 3M) or 43752 (CM5-IO) in a native PowerShell.
+# 3a. Wi-Fi on Windows 10 (bcmwlwdi in the list) or Bluetooth (bcm4345bt):
+#    runs install-firmware.ps1 -Chip 43456 (TaishanPi 3M) or 43752 (CM5-IO)
+#    in a native PowerShell, once. It fetches the Wi-Fi files and the
+#    Bluetooth patchram.
 #    The firmware is not redistributable, so it is not in the package: the
 #    script downloads it from pinned commits, checks its SHA-256 and keeps
 #    files already in place. Without a network it says how to run it later;
@@ -88,10 +90,12 @@ $NeverMark = @{
 $UnmapOnWin10 = @{
     'rk3xnvme' = 'PCI\CC_010802 stornvme.inf'
 }
-# Wi-Fi drivers that need firmware this package cannot carry: the chip
-# install-firmware.ps1 fetches the files for, per board.
+# Drivers that need firmware this package cannot carry: the chip
+# install-firmware.ps1 fetches the files for, per board (the Wi-Fi files
+# and the Bluetooth patchram of that module).
 $WifiFirmware = @{
     'bcmwlwdi' = @{ 'tspi3m' = '43456'; 'cm5io' = '43752' }
+    'bcm4345bt' = @{ 'tspi3m' = '43456'; 'cm5io' = '43752' }
 }
 $MarkOnlyIfNoDriver = @{
     'dwc_eqos' = 'network adapter with a driver: staged only, so a remote session keeps its connection'
@@ -318,21 +322,26 @@ foreach ($d in $dirs) {
     }
 }
 
-# The Wi-Fi firmware, before the restart that starts the driver.
+# The firmware, before the restart that starts the drivers: once per chip
+# (bcmwlwdi and bcm4345bt on one board need the same run).
 $firmware = @()
-foreach ($d in $dirs) {
-    if ($WifiFirmware.ContainsKey($d) -and $WifiFirmware[$d].ContainsKey($Board)) { $firmware += "$d $($WifiFirmware[$d][$Board])" }
+$fwChips = @{}
+foreach ($d in @('bcmwlwdi', 'bcm4345bt')) {
+    if (($dirs -contains $d) -and $WifiFirmware[$d].ContainsKey($Board)) {
+        $c = $WifiFirmware[$d][$Board]
+        if (-not $fwChips.ContainsKey($c)) { $fwChips[$c] = 1; $firmware += "$d $c" }
+    }
 }
 foreach ($fw in $firmware) {
     $d, $chip = $fw -split ' '
     $fwScript = Join-Path $here 'install-firmware.ps1'
     $later = "powershell -ExecutionPolicy Bypass -File `"$fwScript`" -Chip $chip"
-    if ($Plan) { Say "${d}: would run install-firmware.ps1 -Chip $chip (Wi-Fi firmware, downloaded: not in the package)."; continue }
-    if (-not (Test-Path -LiteralPath $fwScript)) { Say "${d}: no install-firmware.ps1 in the package; Wi-Fi will not start without its firmware."; $failed++; continue }
+    if ($Plan) { Say "${d}: would run install-firmware.ps1 -Chip $chip (Wi-Fi firmware and Bluetooth patchram, downloaded: not in the package)."; continue }
+    if (-not (Test-Path -LiteralPath $fwScript)) { Say "${d}: no install-firmware.ps1 in the package; Wi-Fi will not start and Bluetooth runs its ROM firmware without these files."; $failed++; continue }
     # A native PowerShell: an x86 one (Windows 10 on Arm may start that)
     # sees System32 redirected, and the driver reads System32\drivers\brcm.
     $ps = Native 'WindowsPowerShell\v1.0\powershell.exe'
-    Say "${d}: install-firmware.ps1 -Chip $chip (Wi-Fi firmware)..."
+    Say "${d}: install-firmware.ps1 -Chip $chip (Wi-Fi firmware and Bluetooth patchram)..."
     # 2>&1 under 'Stop' turns the child's first stderr line into a
     # terminating error in Windows PowerShell 5.1.
     $ErrorActionPreference = 'Continue'
@@ -341,7 +350,7 @@ foreach ($fw in $firmware) {
     $ErrorActionPreference = 'Stop'
     $o | ForEach-Object { Say "    $_" }
     if ($rc -ne 0) {
-        Say "${d}: the Wi-Fi firmware is not installed (exit $rc). The driver is staged; Wi-Fi starts once the firmware is in place: with a network, run $later and restart."
+        Say "${d}: the firmware is not installed (exit $rc). The drivers are staged; Wi-Fi starts and Bluetooth loads its patchram once the files are in place: with a network, run $later and restart."
     }
 }
 

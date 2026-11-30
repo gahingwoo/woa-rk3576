@@ -55,10 +55,11 @@ Windows 10（19041 到 19045）和 Windows 11 各装适合自己版本号的驱�
 
 板子写 `tspi3m`、`cm5io` 或 `rock4d`。
 
-## Wi-Fi 固件（Windows 10）
+## Wi-Fi 固件和蓝牙 patchram
 
 Broadcom 固件不允许再分发，所以不在驱动包里。`install-firmware.ps1` 从固定的提交下载它，校验 SHA-256，
-写到 `System32\drivers\brcm`；已经在位的文件保持不动。`install.cmd` 安装 `bcmwlwdi` 时会运行它：
+写到 `System32\drivers\brcm`；已经在位的文件保持不动。它也下载蓝牙 patchram（`BCM4345C5.hcd`、`BCM4362A2.hcd`）；
+没有它，控制器跑 ROM 固件。`install.cmd` 安装 `bcmwlwdi` 或 `bcm4345bt` 时会运行它：
 在线安装总会运行，离线安装要有 PowerShell 和网络（普通 WinPE 两样都没有）。否则在第一次启动后用管理员身份运行，然后重启：
 
     powershell -ExecutionPolicy Bypass -File install-firmware.ps1 -Chip 43456   （泰山派 3M）
