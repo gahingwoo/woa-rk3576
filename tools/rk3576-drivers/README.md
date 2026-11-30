@@ -71,6 +71,12 @@ itself only when nobody is signed in, and otherwise says so (a message, a
 notice at sign-in, the Application event log). Then it removes itself. Its
 log is `%ProgramData%\RK3576\drivers\verify-bound.log`.
 
+Updating from a package before 0.6.1 also leaves the old audio devices
+(`CSAUDIO\RK&CLTR\0` and the like) behind, and Windows numbers the new
+endpoints after them ("Microphone (4- Rockchip I2S Audio (WDM))"). The same
+task removes the old non-present instances and their endpoints and
+renumbers the names; they show at the next restart.
+
 To see what would be marked, without changing anything:
 
     powershell -ExecutionPolicy Bypass -File install-online.ps1 -Board rock4d -Plan
@@ -82,7 +88,8 @@ Into a Windows that is not running (from WinPE, `W:` holds `W:\Windows`):
 DISM puts the packages into the image's DriverStore. Whether it moves an
 existing SD/eMMC host service to the new image has not been checked on a
 board: after the first boot, `install.cmd /online <board>` points it there
-if it is not (and does nothing if it is).
+if it is not (and does nothing if it is), and removes the old audio
+devices (see above).
 
 The board is `tspi3m`, `cm5io` or `rock4d`.
 

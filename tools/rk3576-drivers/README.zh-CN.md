@@ -47,6 +47,8 @@ Windows 10（19041 到 19045）和 Windows 11 各装适合自己版本号的驱�
 没用上的设备会再标记一次，需要再重启一次：没有用户登录时任务自己重启 Windows，有人登录时只提示
 （消息、登录时的提示、应用程序事件日志）。之后任务删除自己。日志在 `%ProgramData%\RK3576\drivers\verify-bound.log`。
 
+从 0.6.1 之前的驱动包升级时，旧的音频设备（`CSAUDIO\RK&CLTR\0` 等）会留下来，Windows 会在它们之后给新端点编号（“Microphone (4- Rockchip I2S Audio (WDM))”）。同一个任务会删除这些不在线的旧实例及其端点，并重新编号；名字在下次重启后生效。
+
 想先看会标记哪些设备（不做任何改动）：
 
     powershell -ExecutionPolicy Bypass -File install-online.ps1 -Board rock4d -Plan
@@ -56,7 +58,7 @@ Windows 10（19041 到 19045）和 Windows 11 各装适合自己版本号的驱�
     install.cmd W:\ cm5io
 
 DISM 把驱动包放进镜像的 DriverStore。它是否会把已有的 SD/eMMC 主控服务切到新映像，还没在板子上确认过：
-首次启动后运行一次 `install.cmd /online <board>`，没切过去它就切，已经切过去则什么也不做。
+首次启动后运行一次 `install.cmd /online <board>`，没切过去它就切，已经切过去则什么也不做。它还会删除旧的音频设备（见上）。
 
 板子写 `tspi3m`、`cm5io` 或 `rock4d`。
 

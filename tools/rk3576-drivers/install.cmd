@@ -110,7 +110,7 @@ if defined NV (
 )
 if defined WIFI call :wifi_firmware
 echo RK3576 drivers %VER% added to %T%\.
-echo If %T%\ already had the SD/eMMC host drivers: after its first boot, run install.cmd /online %B% once, which moves their services to the new image if DISM did not.
+echo If %T%\ already had RK3576 drivers: after its first boot, run install.cmd /online %B% once, which moves the SD/eMMC host services to the new image if DISM did not and removes the audio devices an older package left behind.
 exit /b 0
 
 :wifi_firmware

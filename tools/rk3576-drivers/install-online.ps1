@@ -57,6 +57,17 @@
 #    until it removes itself. A device still on its old driver is marked
 #    again, once (2026-11-27: PnP selected the new maliwddm and never
 #    configured it). See verify-bound.ps1.
+# 4a. Audio (csaudiork3x or rk3xi2sbus in the list): a package from before
+#    rk3xi2sbus named each SAI's audio child after its MMIO base left the
+#    old CSAUDIO\RK&CLTR instances behind as non-present devices, and
+#    Windows numbered the new endpoints after them ("Microphone (4- Rockchip
+#    I2S Audio (WDM))"). The new instances only exist after the restart, so
+#    the boot check removes the old ones and their non-present endpoints
+#    and renumbers the endpoint names (verify-bound.ps1 step 2b). This step
+#    says which instances are old (non-present with a present one on the
+#    same SAI, or present under an old-style ID) and sets the follow-up
+#    check up for them, also when no device is marked (install.cmd W:\
+#    from WinPE, then install.cmd /online after the first boot).
 # 5. Asks for a restart. Nothing else is changed.
 #
 # -Plan does step 3's matching, prints what would be marked and which
@@ -64,7 +75,8 @@
 # pnputil, registry write or scheduled task). CI runs it.
 # With -Plan only, for tests: -FakeDevices F.json takes the devices from F
 # instead of this Windows ([{"Id", "Name", "Ids": [...], "Present": true or
-# false (default true), "Driver": null or {"Inf", "Date", "Version"}}]),
+# false (default true), "Parent" (audio devices and endpoints, step 4a),
+# "Driver": null or {"Inf", "Date", "Version"}}]),
 # -FakeServices F.json the services' ImagePath ({"<service>": "<path>"}),
 # -FakeStore DIR a folder standing in for DriverStore\FileRepository, and
 # -ExpectedOut F writes the expected.json step 4 would write.
@@ -387,13 +399,18 @@ if ($FakeDevices) {
     $devices = @($fake.Values | ForEach-Object {
         $pr = $true
         if ($_.PSObject.Properties['Present'] -and $_.Present -eq $false) { $pr = $false }
-        [pscustomobject]@{ Id = $_.Id; Name = $_.Name; Ids = @($_.Ids | ForEach-Object { $_.ToUpperInvariant() }); Present = $pr }
+        $par = if ($_.PSObject.Properties['Parent']) { "$($_.Parent)" } else { '' }
+        [pscustomobject]@{ Id = $_.Id; Name = $_.Name; Ids = @($_.Ids | ForEach-Object { $_.ToUpperInvariant() }); Present = $pr; Parent = $par }
     })
 } else {
     # Without -PresentOnly: every instance under Enum, present or not.
     $devices = @(Get-PnpDevice -ErrorAction SilentlyContinue | ForEach-Object {
         $ids = @($_.HardwareID) + @($_.CompatibleID) | Where-Object { $_ } | ForEach-Object { $_.ToUpperInvariant() }
-        [pscustomobject]@{ Id = $_.InstanceId; Name = $_.FriendlyName; Ids = @($ids); Present = [bool]$_.Present }
+        $par = ''
+        if ($_.InstanceId -like 'CSAUDIO\RK&CLTR\*' -or $_.InstanceId -like 'SWD\MMDEVAPI\*') {
+            $par = "$((Get-PnpDeviceProperty -InstanceId $_.InstanceId -KeyName DEVPKEY_Device_Parent -ErrorAction SilentlyContinue).Data)"
+        }
+        [pscustomobject]@{ Id = $_.InstanceId; Name = $_.FriendlyName; Ids = @($ids); Present = [bool]$_.Present; Parent = $par }
     })
 }
 Say "  $(@($devices | Where-Object { $_.Present }).Count) present, $(@($devices | Where-Object { -not $_.Present }).Count) not present."
@@ -544,6 +561,25 @@ foreach ($u in $unmap) {
     Say "$(if ($Plan) { 'Would remove' } else { 'Removing' }) $($f[1]) from the DriverDatabase entry for $($f[0]) (Windows 10: the package's driver takes that ID)."
 }
 
+# 4a. The audio instances an older package left behind.
+$audioCleanup = $false
+if ($dirs -contains 'csaudiork3x' -or $dirs -contains 'rk3xi2sbus') {
+    $aud = @($devices | Where-Object { $_.Id.StartsWith('CSAUDIO\RK&CLTR\', [StringComparison]::OrdinalIgnoreCase) })
+    $live = @{}
+    foreach ($a in $aud) { if ($a.Present -and $a.Parent) { $live[$a.Parent.ToUpperInvariant()] = $a.Id } }
+    foreach ($a in $aud) {
+        $leaf = ($a.Id -split '\\')[-1]
+        if (-not $a.Present -and $a.Parent -and $live.ContainsKey($a.Parent.ToUpperInvariant())) {
+            $ne = @($devices | Where-Object { -not $_.Present -and $_.Parent -ieq $a.Id -and $_.Id.StartsWith('SWD\MMDEVAPI\', [StringComparison]::OrdinalIgnoreCase) }).Count
+            Say "audio: $($a.Id) is not present, $($live[$a.Parent.ToUpperInvariant()]) replaced it on $($a.Parent): the boot check removes it and its $ne non-present endpoint(s) and renumbers the endpoint names."
+            $audioCleanup = $true
+        } elseif ($a.Present -and $leaf -notmatch '^[0-9A-Fa-f]{8}$') {
+            Say "audio: $($a.Id) has an instance ID from before rk3xi2sbus named the audio devices after the SAI: after the restart it comes back as CSAUDIO\RK&CLTR\<SAI base>, and the boot check removes the old instance and its endpoints and renumbers the endpoint names."
+            $audioCleanup = $true
+        }
+    }
+}
+
 # expected.json for verify-bound.ps1.
 function Get-Expected {
     $devs = @($mark | ForEach-Object {
@@ -557,16 +593,16 @@ function Get-Expected {
     })
     $m = @($script:matchInfs | Where-Object { $_ })
     $sv = @($script:svcExpect | Where-Object { $_ })
-    $o = [ordered]@{ package = $pkgVer; board = $Board; created = (Get-Date -Format s); devices = $devs; match = $m; services = $sv }
+    $o = [ordered]@{ package = $pkgVer; board = $Board; created = (Get-Date -Format s); devices = $devs; match = $m; services = $sv; audio = [bool]$script:audioCleanup }
     ConvertTo-Json -InputObject $o -Depth 5
 }
 
-$followup = "at the next boot the SYSTEM task $VerifyTask checks that the $($mark.Count) marked device(s) took the new driver ($($absent.Count) not present now: checked once they are back) and that the $($repoint.Count) service(s) pointed at a new image still are (sc qc), marks any device that did not once more and asks for one more restart (it restarts by itself only when nobody is signed in), then removes itself. Log: $state\verify-bound.log."
+$followup = "at the next boot the SYSTEM task $VerifyTask checks that the $($mark.Count) marked device(s) took the new driver ($($absent.Count) not present now: checked once they are back) and that the $($repoint.Count) service(s) pointed at a new image still are (sc qc)$(if ($audioCleanup) { ', removes the audio devices an older package left behind' }), marks any device that did not once more and asks for one more restart (it restarts by itself only when nobody is signed in), then removes itself. Log: $state\verify-bound.log."
 
 if ($Plan) {
     Say "$($mark.Count) device(s) would be marked for reinstall ($($absent.Count) of them not present)."
     Say "$($repoint.Count) service(s) would be pointed at the new package's image."
-    Say $(if ($mark.Count -or $repoint.Count) { "Follow-up check (would be set up): $followup" } else { 'Follow-up check: none, nothing would be marked or pointed.' })
+    Say $(if ($mark.Count -or $repoint.Count -or $audioCleanup) { "Follow-up check (would be set up): $followup" } else { 'Follow-up check: none, nothing would be marked or pointed.' })
     if ($ExpectedOut) { Get-Expected | Out-File -FilePath $ExpectedOut -Encoding utf8 }
     exit $(if ($failed) { 1 } else { 0 })
 }
@@ -644,7 +680,7 @@ if ($mark.Count -or $unmap.Count -or $repoint.Count) {
     }
 }
 Say "$($mark.Count) device(s) marked for reinstall ($($absent.Count) of them not present), $($repoint.Count) service(s) pointed at the new image."
-if ($mark.Count -or $repoint.Count) {
+if ($mark.Count -or $repoint.Count -or $audioCleanup) {
     try { Register-Followup; Say "Follow-up check set up: $followup" }
     catch { Say "Could not set up the follow-up check ($_): if a device keeps its old driver after the restart, run install.cmd /online again."; $failed++ }
 }
@@ -657,5 +693,5 @@ if ($failed) {
     Write-Host "$failed step(s) failed (log: $work\install-online.log)."
     exit 1
 }
-Write-Host "RK3576 drivers $pkgVer staged. Restart Windows (shutdown /r /t 0): the marked devices install at the next boot$(if ($repoint.Count) { ', the storage hosts load their new image' })$(if ($mark.Count -or $repoint.Count) { ", and $VerifyTask checks two minutes later that they took the new driver" })."
+Write-Host "RK3576 drivers $pkgVer staged. Restart Windows (shutdown /r /t 0): the marked devices install at the next boot$(if ($repoint.Count) { ', the storage hosts load their new image' })$(if ($mark.Count -or $repoint.Count -or $audioCleanup) { ", and $VerifyTask checks two minutes later that they took the new driver" })."
 exit 0

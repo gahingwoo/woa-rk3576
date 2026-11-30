@@ -36,6 +36,16 @@
 #    both through expected.json's "match" list and re-marks the old one.
 # 8. The dwcmshc service is back on the old image at the boot check: it
 #    says so and logs a warning, and marks nothing for it.
+# 9. The audio devices an older package left behind (2026-11-30, both
+#    boards: "Microphone (4- Rockchip I2S Audio (WDM))"). The plan names the
+#    non-present CSAUDIO\RK&CLTR instance a present one replaced on its SAI
+#    and the present one under an old-style ID, and expected.json asks the
+#    boot check for the clean-up. The boot check removes the non-present
+#    instances that were replaced and their non-present endpoints, nothing
+#    present, not a non-present endpoint of a present device and not an
+#    instance on a SAI with no present one, and gives the two present
+#    devices the endpoint name numbers 0 and 1; on a clean board it does
+#    nothing.
 # 6. -Live only, for a throwaway machine (CI): CHANGES IT. Sets up the
 #    follow-up check with install-online.ps1's own functions in
 #    %ProgramData%\RK3576\drivers for one present device made to look stale
@@ -46,6 +56,8 @@
 #    kernel service (disabled, never started) gets a new ImagePath through
 #    mark-reinstall.ps1 as SYSTEM (images.txt), and the boot check reads it
 #    back with sc qc; after the ImagePath is set back, it reports it.
+#    verify-bound.ps1's Set-NameIndex writes the endpoint name number on
+#    that device and Get-PnpDeviceProperty reads it back.
 #
 # Copyright (c) 2026 Ga Hing Woo <gahing@gahingwoo.com>
 # SPDX-License-Identifier: GPL-2.0-only
@@ -100,6 +112,7 @@ if ($Package) {
 
 # 1. The plan.
 $old = @{ Inf = 'oem71.inf'; Date = '2020-01-01'; Version = '1.0.0.0' }
+$newerPkg = @{ Inf = 'oem22.inf'; Date = '2099-01-01'; Version = '9.0.0.0' }
 $fake = @(
     @{ Id = $GPU; Name = 'GPU'; Ids = @('ACPI\RKCP7402', '*RKCP7402'); Driver = $old },
     @{ Id = $SAI; Name = 'SAI'; Ids = @('ACPI\RKCP3004'); Driver = $null },
@@ -107,7 +120,14 @@ $fake = @(
     @{ Id = $ETH; Name = 'Ethernet'; Ids = @('ACPI\RKCP6543'); Driver = $old },
     @{ Id = $CODEC; Name = 'Codec'; Ids = @('ACPI\RKCP8388'); Driver = @{ Inf = 'oem9.inf'; Date = '2099-01-01'; Version = '9.0.0.0' } },
     @{ Id = $SAI1; Name = 'SAI 1'; Ids = @('ACPI\RKCP3004'); Present = $false; Driver = $old },
-    @{ Id = $SDIO; Name = 'SDIO'; Ids = @('ACPI\RKCPFE2D'); Present = $false; Driver = $old }
+    @{ Id = $SDIO; Name = 'SDIO'; Ids = @('ACPI\RKCPFE2D'); Present = $false; Driver = $old },
+    # Audio children on a newer package (not marked): a present one under
+    # the SAI's base, the old one it replaced with an endpoint, and a
+    # present one under an old-style ID on another SAI.
+    @{ Id = 'CSAUDIO\RK&CLTR\27D50000'; Name = 'Audio'; Ids = @('CSAUDIO\RK&CLTR'); Parent = $SAI; Driver = $newerPkg },
+    @{ Id = 'CSAUDIO\RK&CLTR\0'; Name = 'Audio'; Ids = @('CSAUDIO\RK&CLTR'); Present = $false; Parent = $SAI; Driver = $newerPkg },
+    @{ Id = 'SWD\MMDEVAPI\{0.0.0.00000000}.{11111111-2222-3333-4444-555555555555}'; Name = 'Digital Output (2- Audio)'; Ids = @('MMDEVAPI\AudioEndpoints'); Present = $false; Parent = 'CSAUDIO\RK&CLTR\0'; Driver = $null },
+    @{ Id = 'CSAUDIO\RK&CLTR\3&2186130&0&0'; Name = 'Audio'; Ids = @('CSAUDIO\RK&CLTR'); Parent = 'ACPI\RKCP3004\2'; Driver = $newerPkg }
 )
 Write-Json $fake (Join-Path $tmp 'fake.json')
 $expPath = Join-Path $tmp 'expected.json'
@@ -197,14 +217,16 @@ function Reset-State([int]$retries) {
     Write-Json $e (Join-Path $stDir 'expected.json')
     "{ `"retries`": $retries, `"max`": 1 }" | Out-File (Join-Path $stDir 'state.json') -Encoding ascii
 }
-function Invoke-Verify($gpuBound, [string[]]$owners, $services = @{ dwcmshc = $newPath }) {
+function Invoke-Verify($gpuBound, [string[]]$owners, $services = @{ dwcmshc = $newPath }, $pnp = $null) {
     $s = $exp.devices | Where-Object { $_.id -eq $SAI }
     $devs = [ordered]@{}
     $devs[$GPU] = $gpuBound
     $devs[$SAI] = @{ inf = 'oem90.inf'; date = $s.date; version = $s.version; problem = 0 }
     $devs[$SD] = @{ inf = 'oem3.inf'; date = '2020-01-01'; version = '1.0.0.0'; problem = 0 }
     $devs[$ETH] = @{ inf = 'oem4.inf'; date = '2020-01-01'; version = '1.0.0.0'; problem = 0 }
-    Write-Json @{ devices = $devs; owners = $owners; services = $services } (Join-Path $tmp 'sim.json')
+    $sj = @{ devices = $devs; owners = $owners; services = $services }
+    if ($null -ne $pnp) { $sj['pnp'] = $pnp }
+    Write-Json $sj (Join-Path $tmp 'sim.json')
     $r = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $stDir 'verify-bound.ps1') -Simulate (Join-Path $tmp 'sim.json')
     $script:vrc = $LASTEXITCODE
     $r | ForEach-Object { Write-Host "  | $_" }
@@ -311,6 +333,49 @@ foreach ($shown in "\SystemRoot\\SystemRoot\$rel", "\SystemRoot\$rel", $rel, "$e
 $r = Invoke-Verify $newer $user @{ dwcmshc = "\SystemRoot\\SystemRoot\$($rel -replace '1111222233334444', '0000000000000000')" }
 Check (Has $r 'service dwcmshc (dwcmshc): BINARY_PATH_NAME is *wants*') 'another package folder is still reported'
 
+Write-Host '--- 9. the audio devices an older package left behind'
+Check ([bool]($o | Where-Object { $_ -like 'audio: CSAUDIO\RK&CLTR\0 is not present, CSAUDIO\RK&CLTR\27D50000 replaced it on ACPI\RKCP3004\0: the boot check removes it and its 1 non-present endpoint(s)*' })) 'the plan names the replaced audio instance and its endpoint'
+Check ([bool]($o | Where-Object { $_ -like 'audio: CSAUDIO\RK&CLTR\3&2186130&0&0 has an instance ID from before*' })) 'the plan names the present one under an old-style ID'
+Check (-not ($o | Where-Object { $_ -like 'audio: CSAUDIO\RK&CLTR\27D50000*' })) 'the plan leaves the new one alone'
+Check ($exp.audio -eq $true) 'expected.json asks for the audio clean-up'
+Check ([bool]($o | Where-Object { $_ -like 'Follow-up check (would be set up): *removes the audio devices an older package left behind*' })) 'the follow-up line says so'
+$A = 'CSAUDIO\RK&CLTR\'
+$E = 'SWD\MMDEVAPI\{0.0.0.00000000}.'
+$pnp = @(
+    @{ id = "${A}2A610000"; present = $true; parent = $SAI1; index = 3 },
+    @{ id = "${A}27D50000"; present = $true; parent = $SAI; index = 4 },
+    @{ id = "${A}3&2186130&0&0"; present = $false; parent = $SAI1; index = 0 },
+    @{ id = "${A}3&1FED4802&0&0"; present = $false; parent = $SAI; index = 2 },
+    @{ id = "${A}9"; present = $false; parent = 'ACPI\RKCP3004\7' },
+    @{ id = "${E}{0AA977BC}"; present = $false; parent = "${A}3&2186130&0&0" },
+    @{ id = "${E}{5186EC7A}"; present = $false; parent = "${A}3&1fed4802&0&0" },
+    @{ id = "${E}{12C42CAA}"; present = $false; parent = "${A}2A610000" },
+    @{ id = "${E}{B0C61678}"; present = $false; parent = 'USB\VID_2C7C&PID_0125&MI_05\6&3679e751&0&0005' },
+    @{ id = "${E}{11444085}"; present = $true; parent = "${A}27D50000"; name = 'Digital Output (5- Rockchip I2S Audio (WDM))' }
+)
+Reset-State 0
+$r = Invoke-Verify $newer $user @{ dwcmshc = $newPath } $pnp
+foreach ($x in "${E}{0AA977BC}", "${E}{5186EC7A}", "${A}3&2186130&0&0", "${A}3&1FED4802&0&0") {
+    Check (Has $r "WOULD remove-device $x (not present,*") "removes $x"
+}
+foreach ($x in "${A}2A610000", "${A}27D50000", "${A}9", "${E}{12C42CAA}", "${E}{B0C61678}", "${E}{11444085}") {
+    Check (-not (Has $r "WOULD remove-device $x *")) "does not remove $x"
+}
+Check (@($r | Where-Object { $_ -like 'WOULD remove-device *' }).Count -eq 4) 'removes four devices, no more'
+Check (Has $r "WOULD set the endpoint name number of ${A}2A610000 from 3 to 0 *") 'the microphone SAI gets number 0'
+Check (Has $r "WOULD set the endpoint name number of ${A}27D50000 from 4 to 1 *") 'the HDMI SAI gets number 1'
+Check (Has $r "audio: endpoint Digital Output (5- Rockchip I2S Audio (WDM)) *") 'logs the present endpoint names'
+Check (Has $r 'every device took its new driver') 'the driver check is unaffected'
+$clean = @(
+    @{ id = "${A}2A610000"; present = $true; parent = $SAI1; index = 0 },
+    @{ id = "${A}27D50000"; present = $true; parent = $SAI; index = 1 },
+    @{ id = "${E}{12C42CAA}"; present = $false; parent = "${A}2A610000" }
+)
+Reset-State 0
+$r = Invoke-Verify $newer $user @{ dwcmshc = $newPath } $clean
+Check (Has $r 'audio: 2 present, 0 not present; 0 left behind*') 'a clean board: nothing left behind'
+Check (-not (Has $r 'WOULD remove-device*') -and -not (Has $r 'WOULD set the endpoint name number*')) 'and nothing changed'
+
 function Invoke-Live {
     $here = $pkg
     $src = Join-Path $pkg 'install-online.ps1'
@@ -412,6 +477,18 @@ function Invoke-Live {
     Check (-not (Get-ScheduledTask -TaskName 'rk3576-drivers-restart-notice' -ErrorAction SilentlyContinue)) 'the sign-in notice is gone'
     & sc.exe delete $svc | Out-Null
     Remove-Item -Recurse -Force $lw -ErrorAction SilentlyContinue
+
+    Write-Host '--- 6c. live, the endpoint name number'
+    $vb = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $pkg 'verify-bound.ps1'), [ref]$tok, [ref]$err)
+    foreach ($f in $vb.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
+        if ($f.Name -eq 'Set-NameIndex') { Invoke-Expression $f.Extent.Text }
+    }
+    $nk = '{B3F8FA53-0004-438E-9003-51A46E139BFC} 7'
+    foreach ($v in 5, 0) {
+        Set-NameIndex $dev.InstanceId $v
+        $p = Get-PnpDeviceProperty -InstanceId $dev.InstanceId -KeyName $nk
+        Check ($p.Type -eq 'UInt32' -and [int]$p.Data -eq $v) "Set-NameIndex $v on $($dev.InstanceId) reads back ($($p.Type) $($p.Data))"
+    }
 }
 if ($Live) { Invoke-Live }
 
