@@ -263,7 +263,7 @@ typedef struct bwl_wlan {
      * 1 5 GHz bw_cap 20 MHz only, 2 vhtmode 0, 4 EAPOL at priority 7,
      * 8 join without a chanspec */
     u32  Tweak, TweakApplied;
-    int  TweakSt[5];
+    int  TweakSt[7];
 } bwl_wlan;
 
 /*

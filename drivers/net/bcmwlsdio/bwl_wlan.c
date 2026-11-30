@@ -395,6 +395,19 @@ BwlConnect(bwl_dev *Dev, const bwl_bss *Bss, const char *Passphrase)
         w->TweakApplied = (w->TweakApplied & ~32u) | (w->Tweak & 32u);
     }
 
+    if ((w->Tweak & 192u) == 128u) {
+        /* 128: control for 64, radio down and up only */
+        (void)SetInt(Dev, C_DOWN, 1);
+        (void)SetInt(Dev, C_UP, 1);
+    }
+    if (w->Tweak & 64u) {
+        /* 64: spectrum management (802.11h/d) off, radio down; both ioctl numberings */
+        (void)SetInt(Dev, C_DOWN, 1);
+        w->TweakSt[5] = SetInt(Dev, 108, 0);
+        w->TweakSt[6] = SetInt(Dev, 244, 0);
+        (void)SetInt(Dev, C_UP, 1);
+    }
+
     Dev->Step = "join: clear keys";
     ClearKeys(Dev);
 

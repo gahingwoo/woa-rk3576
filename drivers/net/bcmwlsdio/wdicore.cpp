@@ -264,12 +264,19 @@ JoinDiag(_In_ PBWL_WIFI W)
     (VOID)BwlFwVarInt(d, "chanspec", &cs);
     (VOID)BwlFwVarIntParam(d, "per_chan_info", cs & 0xFFFFu, &pci);
     (VOID)BwlFwVarIntParam(d, "per_chan_info", d->Wlan.JoinChanspec, &pci20);
+    u32 sp107 = 0xEEEEEEEEu, sp245 = 0xEEEEEEEEu, pm = 0xEEEEEEEEu;
+    int st107 = 0, st245 = 0, stpm = 0;
+
     (VOID)BwlGetVar(d, "country", c, (u32)sizeof(c), &got, NULL);
+    (VOID)BwlGetInt(d, 107, &sp107, &st107);        /* WLC_GET_SPECT_MANAGMENT, older numbering */
+    (VOID)BwlGetInt(d, 245, &sp245, &st245);        /* the same, newer numbering */
+    (VOID)BwlGetInt(d, 85, &pm, &stpm);             /* WLC_GET_PM */
     (VOID)RtlStringCchPrintfA(W->JoinDiag, sizeof(W->JoinDiag),
-        "asked %04x fw chanspec %x per_chan_info %x (asked %x) country %c%c rev %d ccode %c%c bssid %02x%02x%02x%02x%02x%02x",
+        "asked %04x fw chanspec %x per_chan_info %x (asked %x) country %c%c rev %d ccode %c%c bssid %02x%02x%02x%02x%02x%02x"
+        " spect107 %x/%d spect245 %x/%d pm %x/%d",
         d->Wlan.JoinChanspec, cs, pci, pci20, c[0] ? c[0] : '-', c[1] ? c[1] : '-', (int)BwlGetLe32(c + 4),
         c[8] ? c[8] : '-', c[9] ? c[9] : '-', d->Wlan.Bssid[0], d->Wlan.Bssid[1], d->Wlan.Bssid[2],
-        d->Wlan.Bssid[3], d->Wlan.Bssid[4], d->Wlan.Bssid[5]);
+        d->Wlan.Bssid[3], d->Wlan.Bssid[4], d->Wlan.Bssid[5], sp107, st107, sp245, st245, pm, stpm);
 }
 
 /* EAPOL frames, events, the join's elements and the firmware's counters,
@@ -366,8 +373,8 @@ PutDiag(_In_ PBWL_WIFI W)
     }
     BwlPutString(ctx, L"DiagJoin", t);
     BwlPutString(ctx, L"DiagJoinAssoc", W->JoinDiag);
-    (VOID)RtlStringCchPrintfA(t, 2048, "tweak %x applied %x bw_cap %d vhtmode %d up %d ampdu %d ampdu_tx %d", w->Tweak, w->TweakApplied,
-                              w->TweakSt[0], w->TweakSt[1], w->TweakSt[2], w->TweakSt[3], w->TweakSt[4]);
+    (VOID)RtlStringCchPrintfA(t, 2048, "tweak %x applied %x bw_cap %d vhtmode %d up %d ampdu %d ampdu_tx %d spect %d/%d", w->Tweak, w->TweakApplied,
+                              w->TweakSt[0], w->TweakSt[1], w->TweakSt[2], w->TweakSt[3], w->TweakSt[4], w->TweakSt[5], w->TweakSt[6]);
     BwlPutString(ctx, L"DiagTweak", t);
     PutHex(ctx, L"DiagAssocReqIes", w->AssocReqIe, w->AssocReqIeLen);
     PutHex(ctx, L"DiagAssocRspIes", w->AssocRspIe, w->AssocRspIeLen);
