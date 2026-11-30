@@ -38,10 +38,12 @@ Windows 10（19041 到 19045）和 Windows 11 各装适合自己版本号的驱�
     shutdown /r /t 0
 
 它只暂存驱动（`pnputil /add-driver`，从不加 `/install`：现在什么都不会启动），
-并把没有驱动或驱动比包里旧的现有设备标记为下次启动时重装。它从不标记 SD/eMMC 主控（dwcsdhc、dwcmshc），
-因为 Windows 可能正从它们启动；以太网卡只有在没有驱动时才标记。它们的新驱动只暂存，通过离线安装生效。
+并把没有驱动或驱动比包里旧的设备标记为下次启动时重装，现在不在线的设备也标记（回来时重装）。它从不标记 SD/eMMC 主控（dwcsdhc、dwcmshc），
+因为 Windows 可能正从它们启动；以太网卡只有在没有驱动时才标记。对 SD/eMMC 主控，它改为把服务的 ImagePath
+指向 DriverStore 里新包的 `.sys`，下次启动时这个服务的所有设备都加载新映像。只有新 INF 与旧 INF 仅 DriverVer 不同时才这样做，
+否则新驱动要靠离线安装。日志里有在 WinPE 下撤销的命令。在没有设备绑定新包之前，不要从 DriverStore 删除它（`pnputil /delete-driver`）：服务正从它运行。
 
-重启两分钟后，一个 SYSTEM 计划任务（`rk3576-drivers-verify`）检查每个被标记的设备，以及驱动包匹配的其他在线设备（重启后设备可能换了实例 ID），是否用上了新驱动。
+重启两分钟后，一个 SYSTEM 计划任务（`rk3576-drivers-verify`）检查每个被标记的设备，以及驱动包匹配的其他在线设备（重启后设备可能换了实例 ID），是否用上了新驱动，并用 `sc qc` 检查 SD/eMMC 主控服务是否在新映像上。
 没用上的设备会再标记一次，需要再重启一次：没有用户登录时任务自己重启 Windows，有人登录时只提示
 （消息、登录时的提示、应用程序事件日志）。之后任务删除自己。日志在 `%ProgramData%\RK3576\drivers\verify-bound.log`。
 
@@ -52,6 +54,9 @@ Windows 10（19041 到 19045）和 Windows 11 各装适合自己版本号的驱�
 装进没有运行的 Windows（在 WinPE 里，`W:` 下有 `W:\Windows`）：
 
     install.cmd W:\ cm5io
+
+DISM 把驱动包放进镜像的 DriverStore。它是否会把已有的 SD/eMMC 主控服务切到新映像，还没在板子上确认过：
+首次启动后运行一次 `install.cmd /online <board>`，没切过去它就切，已经切过去则什么也不做。
 
 板子写 `tspi3m`、`cm5io` 或 `rock4d`。
 

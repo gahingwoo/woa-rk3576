@@ -300,6 +300,14 @@ jobs:
               if ($line -notlike "*$($want[$k])*") { throw "${b}: $k does not name $($want[$k]): $line" }
               if ($line -like '*no DriverVer*') { throw "${b}: $k has no DriverVer: $line" }
             }
+            # The storage hosts are staged only; the plan names their service
+            # (read from the real INF) and what it would do with its image
+            # (the runner has no such service: nothing to point).
+            foreach ($k in 'dwcsdhc', 'dwcmshc') {
+              $line = $o | Where-Object { $_ -like "${k}: service ${k}: *" } | Select-Object -First 1
+              if (-not $line) { throw "${b}: no service image plan line for $k" }
+            }
+            if (-not ($o | Where-Object { $_ -like '* service(s) would be pointed at the new package*' })) { throw "${b}: no service count line" }
           }
           # The build picks the Ethernet driver: dwc_eqos10 (NetAdapterCx 2.0)
           # on Windows 10, dwc_eqos on Windows 11, both for ACPI\RKCP6543.

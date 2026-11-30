@@ -28,6 +28,14 @@
 #    otherwise it tells the user (msg, a notice at sign-in, the Application
 #    event log) and does not restart. Not done after the retry: logs it and
 #    removes the task.
+# A device expected.json says was not present at the install ("absent":
+# true, marked so it reinstalls when it comes back) is reported as such
+# while it is still absent, and checked like the others once it is back.
+# 2a. The storage hosts' services install-online.ps1 pointed at a new image
+#    (expected.json "services"): `sc qc <service>` BINARY_PATH_NAME must
+#    still be that path and the file must be there. Otherwise it says so
+#    (log and an Application event); it does not change the service or
+#    restart for it (install.cmd /online again sets it).
 # Never re-marked whatever expected.json says: the SD/eMMC hosts (dwcsdhc,
 # dwcmshc), and the Ethernet adapter (dwc_eqos, dwc_eqos10) once it has any
 # driver.
@@ -44,7 +52,8 @@
 # "2026-11-27", "version": "5.59.40.53", "problem": 0}, ...}, "owners":
 # ["S-1-5-18", "S-1-5-21-..."]}; a device missing from "devices" is absent,
 # one with no "inf" has no driver; "ids": [...] on a device makes it present
-# for the match scan.
+# for the match scan. "services": {"<service>": "<BINARY_PATH_NAME>"} stands
+# in for sc qc (a service missing from it is not installed).
 # Log: verify-bound.log next to this script.
 #
 # Copyright (c) 2026 Ga Hing Woo <gahing@gahingwoo.com>
@@ -133,6 +142,46 @@ function Get-OwnerSids {
     $r
 }
 
+# System32 as this process can open it: Sysnative from an x86 PowerShell
+# (Windows 10 on Arm), which sees SysWOW64 as System32.
+$Sys = Join-Path $env:SystemRoot 'System32'
+if (-not [Environment]::Is64BitProcess) {
+    $n = Join-Path $env:SystemRoot 'Sysnative'
+    if (Test-Path -LiteralPath $n) { $Sys = $n }
+}
+
+# BINARY_PATH_NAME of `sc qc <name>`, $null without the service. The 64-bit
+# registry view's ImagePath when sc's output has no such line.
+function Get-BinaryPath([string]$name) {
+    if ($sim) {
+        $p = $null
+        if ($sim.PSObject.Properties['services']) { $p = $sim.services.PSObject.Properties[$name] }
+        if ($p) { return [string]$p.Value }
+        return $null
+    }
+    # No 2> here: under Stop, Windows PowerShell 5.1 turns a native
+    # stderr line into an error. sc writes its failures to stdout.
+    $o = @(& (Join-Path $Sys 'sc.exe') qc $name)
+    if ($LASTEXITCODE -eq 0) {
+        foreach ($l in $o) { if ($l -match '^\s*BINARY_PATH_NAME\s*:\s*(.+?)\s*$') { return $Matches[1] } }
+    }
+    $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, [Microsoft.Win32.RegistryView]::Registry64)
+    $k = $base.OpenSubKey("SYSTEM\CurrentControlSet\Services\$name")
+    if (-not $k) { $base.Close(); return $null }
+    try { return $k.GetValue('ImagePath', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) }
+    finally { $k.Close(); $base.Close() }
+}
+
+# The file an ImagePath names (\SystemRoot\System32\... through $Sys).
+function Resolve-ImageFile([string]$image) {
+    $p = $image.Trim('"')
+    if ($p.StartsWith('\??\')) { $p = $p.Substring(4) }
+    $p = $p -replace '^\\SystemRoot\\', '' -replace '^%SystemRoot%\\', ''
+    if ($p -match '^System32\\(.*)$') { return (Join-Path $Sys $Matches[1]) }
+    if ($p -notmatch '^[A-Za-z]:\\|^\\\\') { return (Join-Path $env:SystemRoot $p) }
+    $p
+}
+
 function Act([string]$what, [scriptblock]$do) {
     if ($sim) { Say "WOULD $what"; return }
     try { & $do } catch { Say "  failed: $what ($_)" }
@@ -205,12 +254,30 @@ try {
         Say "$($found.Count) other present device(s) matched by a staged INF"
     }
 
+    # 2a. The services pointed at a new image.
+    $svcBad = @()
+    foreach ($sv in @($exp.services | Where-Object { $_ })) {
+        $now = Get-BinaryPath $sv.service
+        $tag = "service $($sv.service) ($($sv.dir))"
+        if (-not $now) { Say "${tag}: not installed; wants $($sv.image)"; $svcBad += $sv.service; continue }
+        if ($now -ine $sv.image) { Say "${tag}: BINARY_PATH_NAME is $now, wants $($sv.image) (the $($sv.inf) $($sv.date),$($sv.version) package); not changed here, install.cmd /online sets it again"; $svcBad += $sv.service; continue }
+        if (-not $sim -and -not (Test-Path -LiteralPath (Resolve-ImageFile $now))) { Say "${tag}: BINARY_PATH_NAME $now, but there is no such file"; $svcBad += $sv.service; continue }
+        Say "${tag}: done, BINARY_PATH_NAME $now"
+    }
+    if ($svcBad.Count) {
+        Write-Event 'WARNING' "RK3576 drivers $($exp.package): the service(s) $($svcBad -join ', ') do not run the image this package set up. See $logFile."
+    }
+
     $bad = New-Object System.Collections.ArrayList
     foreach ($e in @($exp.devices | Where-Object { $_ }) + $found) {
         $want = ConvertTo-Ver $e.date $e.version
         $wtext = '{0} {1},{2}' -f $e.inf, $e.date, $e.version
         $b = Get-Bound $e.id
-        if (-not $b) { Say "$($e.id) ($($e.dir)): absent, not checked"; continue }
+        if (-not $b) {
+            if ($e.PSObject.Properties['absent'] -and $e.absent) { Say "$($e.id) ($($e.dir)): absent, marked at the install; still absent, not checked (it takes $wtext when it comes back)" }
+            else { Say "$($e.id) ($($e.dir)): absent, not checked" }
+            continue
+        }
         $btext = if ($b.Inf) { '{0} {1:yyyy-MM-dd},{2}' -f $b.Inf, $b.Date, $b.Version } else { 'no driver' }
         if ($b.Problem) { $btext += ", problem $($b.Problem)" }
         if ($b.Inf -and -not (Test-Older $b $want)) { Say "$($e.id) ($($e.dir)): done [$btext]"; continue }

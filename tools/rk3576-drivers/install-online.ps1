@@ -15,6 +15,28 @@
 #    Never marked: the SD/eMMC hosts (dwcsdhc, dwcmshc), which the running
 #    Windows may be booted from, and the Ethernet adapter (dwc_eqos, on
 #    Windows 10 dwc_eqos10) unless it has no driver at all. Their packages are staged only.
+#    Devices that are not present now (a stored instance in the Enum key,
+#    for example the SDIO host while the firmware's SDIO Wi-Fi is off) are
+#    matched and marked the same way: a device that comes back keeps its
+#    old driver binding, PnP does not choose again unless it is marked.
+# 3b. The storage hosts' services (dwcsdhc, dwcmshc): their devices are
+#    never marked, so after an online update the service's ImagePath still
+#    named the OLD package's .sys in the DriverStore, and every device of
+#    that service went on loading it. dwcmshc is one service for two
+#    devices, the SD slot and the SDIO host: 2026-11-30, CM5-IO, the SDIO
+#    host was reinstalled later, PnP stopped and restarted both controllers
+#    on the old 11/25 image and the board died with DPC_WATCHDOG_VIOLATION.
+#    So the service's ImagePath is pointed at the .sys of the package just
+#    staged (its DriverStore\FileRepository folder, found by the .sys's
+#    SHA-256), written as SYSTEM by mark-reinstall.ps1. At the next boot
+#    every device of the service loads the new image; nothing is
+#    reinstalled and nothing changes before the restart. Only when the
+#    image is all that changes: the current ImagePath must be in a package
+#    of the same INF, older than this one, and the two INFs must be the
+#    same apart from DriverVer (same registry settings, same IDs, same
+#    service). Otherwise it is left alone and says why (an offline
+#    install, install.cmd W:\ from WinPE, updates it). The log says how to
+#    put the old ImagePath back from WinPE.
 #    On Windows 10 the same task also removes stornvme.inf from the
 #    DriverDatabase entry for PCI\CC_010802 when rk3xnvme is in the list,
 #    so the NVMe controller takes rk3xnvme (see rk3xnvme's README).
@@ -37,12 +59,15 @@
 #    configured it). See verify-bound.ps1.
 # 5. Asks for a restart. Nothing else is changed.
 #
-# -Plan does step 3's matching, prints what would be marked, and
-# changes nothing (no certutil, pnputil or scheduled task). CI runs it.
+# -Plan does step 3's matching, prints what would be marked and which
+# service images would be pointed where, and changes nothing (no certutil,
+# pnputil, registry write or scheduled task). CI runs it.
 # With -Plan only, for tests: -FakeDevices F.json takes the devices from F
-# instead of this Windows ([{"Id", "Name", "Ids": [...], "Driver": null or
-# {"Inf", "Date", "Version"}}]), and -ExpectedOut F writes the expected.json
-# step 4 would write.
+# instead of this Windows ([{"Id", "Name", "Ids": [...], "Present": true or
+# false (default true), "Driver": null or {"Inf", "Date", "Version"}}]),
+# -FakeServices F.json the services' ImagePath ({"<service>": "<path>"}),
+# -FakeStore DIR a folder standing in for DriverStore\FileRepository, and
+# -ExpectedOut F writes the expected.json step 4 would write.
 # Log: install-online.log in a new %SystemRoot%\Temp\rk3576-drivers-<id>
 # folder (made here, so only administrators can write to it: the SYSTEM
 # task runs the copy of mark-reinstall.ps1 in it).
@@ -56,6 +81,8 @@ param(
     [switch]$Plan,
     [string]$FakeDevices,
     [string]$ExpectedOut,
+    [string]$FakeServices,
+    [string]$FakeStore,
     # The Windows build to pick the drivers for; 0 (the default) is this
     # Windows'. For -Plan runs of another build.
     [int]$Build = 0
@@ -81,8 +108,8 @@ function Say([string]$t) { $script:log += $t; Write-Host $t }
 
 # Drivers whose devices are never marked, and why.
 $NeverMark = @{
-    'dwcsdhc' = 'eMMC host: Windows may be running from it; staged only, it is taken by an offline install (install.cmd W:\ from WinPE)'
-    'dwcmshc' = 'SD/SDIO host: Windows may be running from it; staged only, it is taken by an offline install (install.cmd W:\ from WinPE)'
+    'dwcsdhc' = 'eMMC host: Windows may be running from it; staged only, its service image is updated instead (below)'
+    'dwcmshc' = 'SD/SDIO host: Windows may be running from it; staged only, its service image is updated instead (below)'
 }
 # Windows 10 only: inbox INFs to take out of the DriverDatabase for an ID,
 # so the package's driver is the only one Plug and Play finds for it. An
@@ -103,20 +130,25 @@ $MarkOnlyIfNoDriver = @{
     'dwc_eqos10' = 'network adapter with a driver: staged only, so a remote session keeps its connection'
 }
 
-# The parts of an INF this needs: DriverVer and the IDs of its models sections.
+# One INF line without its comment (a ';' outside double quotes), trimmed.
+function Remove-InfComment([string]$raw) {
+    $l = ''
+    $q = $false
+    foreach ($c in $raw.ToCharArray()) {
+        if ($c -eq '"') { $q = -not $q }
+        elseif ($c -eq ';' -and -not $q) { break }
+        $l += $c
+    }
+    $l.Trim()
+}
+
+# The parts of an INF this needs: DriverVer, the IDs of its models sections
+# and the services it adds (name and binary file name).
 function Read-Inf([string]$path) {
     $sec = @{}
     $cur = $null
     foreach ($raw in Get-Content -LiteralPath $path) {
-        # Drop a comment: a ';' outside double quotes.
-        $l = ''
-        $q = $false
-        foreach ($c in $raw.ToCharArray()) {
-            if ($c -eq '"') { $q = -not $q }
-            elseif ($c -eq ';' -and -not $q) { break }
-            $l += $c
-        }
-        $l = $l.Trim()
+        $l = Remove-InfComment $raw
         if (-not $l) { continue }
         if ($l -match '^\[(.+)\]$') {
             $cur = $Matches[1].Trim().ToLowerInvariant()
@@ -150,18 +182,114 @@ function Read-Inf([string]$path) {
             }
         }
     }
-    [pscustomobject]@{ Path = $path; Date = $date; Version = $ver; Ids = @($ids) }
+    $str = @{}
+    foreach ($l in @($sec['strings'])) {
+        if ($l -match '^([^=]+?)\s*=\s*"?(.*?)"?$') { $str[$Matches[1].Trim().ToLowerInvariant()] = $Matches[2] }
+    }
+    $svcs = @()
+    foreach ($k in @($sec.Keys)) {
+        foreach ($l in @($sec[$k])) {
+            if ($l -notmatch '^AddService\s*=\s*(.+)$') { continue }
+            $f = @($Matches[1] -split ',' | ForEach-Object { $_.Trim().Trim('"') })
+            if ($f.Count -lt 3 -or -not $f[0]) { continue }
+            $n = $f[0]
+            if ($n -match '^%(.+)%$' -and $str.ContainsKey($Matches[1].ToLowerInvariant())) { $n = $str[$Matches[1].ToLowerInvariant()] }
+            $bin = $null
+            foreach ($b in @($sec[$f[2].ToLowerInvariant()])) {
+                if ($b -match '^ServiceBinary\s*=\s*(.+)$') { $bin = ($Matches[1].Trim().Trim('"') -split '\\')[-1] }
+            }
+            if ($bin -and -not ($svcs | Where-Object { $_.Name -eq $n })) { $svcs += [pscustomobject]@{ Name = $n; Binary = $bin } }
+        }
+    }
+    [pscustomobject]@{ Path = $path; Date = $date; Version = $ver; Ids = @($ids); Services = @($svcs) }
+}
+
+# An INF's lines without comments, blanks, spacing and its DriverVer: two
+# packages with the same body differ in nothing but the binary they carry.
+function Get-InfBody([string]$path) {
+    @(Get-Content -LiteralPath $path | ForEach-Object { ((Remove-InfComment $_) -replace '\s+', ' ' -replace ' ?([=,]) ?', '$1').Trim() } |
+        Where-Object { $_ -and $_ -notmatch '^DriverVer=' })
+}
+# $null when the two INFs have the same body, else the first difference.
+function Compare-InfBody([string]$a, [string]$b) {
+    $x = @(Get-InfBody $a); $y = @(Get-InfBody $b)
+    for ($n = 0; $n -lt [Math]::Max($x.Count, $y.Count); $n++) {
+        $l = if ($n -lt $x.Count) { $x[$n] } else { '' }
+        $r = if ($n -lt $y.Count) { $y[$n] } else { '' }
+        if ($l -ne $r) { return "'$l' against '$r'" }
+    }
+    return $null
+}
+
+# A service's ImagePath as stored (not expanded), $null without the service.
+# The 64-bit view: Windows 10 on Arm runs this in an x86 PowerShell.
+function Get-ServiceImage([string]$name) {
+    if ($FakeServices) {
+        $p = $script:fakeSvc.PSObject.Properties[$name]
+        if ($p) { return [string]$p.Value }
+        return $null
+    }
+    $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, [Microsoft.Win32.RegistryView]::Registry64)
+    $k = $base.OpenSubKey("SYSTEM\CurrentControlSet\Services\$name")
+    if (-not $k) { $base.Close(); return $null }
+    try { return $k.GetValue('ImagePath', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) }
+    finally { $k.Close(); $base.Close() }
+}
+
+# The file an ImagePath names, as this process can open it (System32
+# through $Sys: Sysnative from an x86 PowerShell).
+function Resolve-ImageFile([string]$image) {
+    $p = $image.Trim('"')
+    if ($p.StartsWith('\??\')) { $p = $p.Substring(4) }
+    $p = $p -replace '^\\SystemRoot\\', '' -replace '^%SystemRoot%\\', ''
+    if ($p -match '^System32\\(.*)$') { return (Join-Path $Sys $Matches[1]) }
+    if ($p -notmatch '^[A-Za-z]:\\|^\\\\') { return (Join-Path $env:SystemRoot $p) }
+    $p
+}
+
+# The DriverStore copy of a package binary: the FileRepository folder
+# <inf name>_* holding a file of that name with the same SHA-256. Returns
+# the folder, the file and the ImagePath that names it.
+function Find-StagedCopy([string]$store, [string]$infName, [string]$sys) {
+    $leaf = Split-Path $sys -Leaf
+    $h = (Get-FileHash -LiteralPath $sys -Algorithm SHA256).Hash
+    foreach ($dir in @(Get-ChildItem -LiteralPath $store -Directory -Filter "${infName}_*" -ErrorAction SilentlyContinue)) {
+        $f = Join-Path $dir.FullName $leaf
+        if ((Test-Path -LiteralPath $f) -and (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash -eq $h) {
+            $img = if ($FakeStore) { $f } else { "\SystemRoot\System32\DriverStore\FileRepository\$($dir.Name)\$leaf" }
+            return [pscustomobject]@{ Dir = $dir.FullName; File = $f; ImagePath = $img }
+        }
+    }
+    return $null
+}
+
+# Runs mark-reinstall.ps1 in $dir as SYSTEM (a one-shot task: only SYSTEM
+# may write the Enum keys) and returns its log lines, $null if it did not run.
+function Invoke-MarkTask([string]$dir) {
+    $mlog = Join-Path $dir 'mark-reinstall.log'
+    Remove-Item -LiteralPath $mlog -ErrorAction SilentlyContinue
+    $task = 'rk3576-drivers-mark'
+    $tr = "powershell -NoProfile -ExecutionPolicy Bypass -File $dir\mark-reinstall.ps1"
+    & (Native 'schtasks.exe') /create /tn $task /ru SYSTEM /sc once /st 00:00 /f /tr $tr | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "schtasks /create failed (exit $LASTEXITCODE)" }
+    & (Native 'schtasks.exe') /run /tn $task | Out-Null
+    for ($n = 0; $n -lt 90 -and -not (Test-Path -LiteralPath $mlog); $n++) { Start-Sleep -Seconds 1 }
+    & (Native 'schtasks.exe') /delete /tn $task /f | Out-Null
+    if (-not (Test-Path -LiteralPath $mlog)) { return $null }
+    @(Get-Content -LiteralPath $mlog)
 }
 
 $fake = @{}
-if ($FakeDevices -or $ExpectedOut) {
-    if (-not $Plan) { Write-Host '-FakeDevices and -ExpectedOut go with -Plan only.'; exit 2 }
+$fakeSvc = $null
+if ($FakeDevices -or $ExpectedOut -or $FakeServices -or $FakeStore) {
+    if (-not $Plan) { Write-Host '-FakeDevices, -FakeServices, -FakeStore and -ExpectedOut go with -Plan only.'; exit 2 }
 }
 if ($FakeDevices) {
     # Windows PowerShell 5.1 passes a JSON array down the pipeline as one object.
     $arr = Get-Content -LiteralPath $FakeDevices -Raw | ConvertFrom-Json
     foreach ($f in $arr) { $fake[$f.Id] = $f }
 }
+if ($FakeServices) { $fakeSvc = Get-Content -LiteralPath $FakeServices -Raw | ConvertFrom-Json }
 
 function Get-DriverOf([string]$instance) {
     if ($FakeDevices) {
@@ -254,18 +382,21 @@ if (-not $Plan) {
     }
 }
 
-Say 'Present devices...'
+Say 'Devices (present, and the ones Windows knows that are not present now)...'
 if ($FakeDevices) {
     $devices = @($fake.Values | ForEach-Object {
-        [pscustomobject]@{ Id = $_.Id; Name = $_.Name; Ids = @($_.Ids | ForEach-Object { $_.ToUpperInvariant() }) }
+        $pr = $true
+        if ($_.PSObject.Properties['Present'] -and $_.Present -eq $false) { $pr = $false }
+        [pscustomobject]@{ Id = $_.Id; Name = $_.Name; Ids = @($_.Ids | ForEach-Object { $_.ToUpperInvariant() }); Present = $pr }
     })
 } else {
-    $devices = @(Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | ForEach-Object {
+    # Without -PresentOnly: every instance under Enum, present or not.
+    $devices = @(Get-PnpDevice -ErrorAction SilentlyContinue | ForEach-Object {
         $ids = @($_.HardwareID) + @($_.CompatibleID) | Where-Object { $_ } | ForEach-Object { $_.ToUpperInvariant() }
-        [pscustomobject]@{ Id = $_.InstanceId; Name = $_.FriendlyName; Ids = @($ids) }
+        [pscustomobject]@{ Id = $_.InstanceId; Name = $_.FriendlyName; Ids = @($ids); Present = [bool]$_.Present }
     })
 }
-Say "  $($devices.Count) present."
+Say "  $(@($devices | Where-Object { $_.Present }).Count) present, $(@($devices | Where-Object { -not $_.Present }).Count) not present."
 
 $mark = New-Object System.Collections.ArrayList
 # Per marked device, the package INF it should be on after the restart.
@@ -277,6 +408,10 @@ $expect = @{}
 # have here (2026-11-29, CM5-IO: the two SAI audio devices swapped IDs at
 # the restart and one stayed on the old csaudiork3x).
 $matchInfs = New-Object System.Collections.ArrayList
+# The marked devices that are not present now.
+$absent = @{}
+# Step 3b: the services of the never-marked packages, to point at the new image.
+$images = @()
 foreach ($d in $dirs) {
     $infs = @(Get-ChildItem (Join-Path $here "drivers\$d") -Filter *.inf -ErrorAction SilentlyContinue)
     if (-not $infs) { Say "${d}: no INF in drivers\$d."; $failed++; continue }
@@ -297,20 +432,25 @@ foreach ($d in $dirs) {
         if (-not $NeverMark.ContainsKey($d) -and $pkg.Date) {
             [void]$matchInfs.Add([ordered]@{ dir = $d; inf = $i.Name; date = $pkg.Date.ToString('yyyy-MM-dd'); version = $pkg.Version.ToString(); ids = @($pkg.Ids) })
         }
+        if ($NeverMark.ContainsKey($d)) {
+            foreach ($sv in $pkg.Services) { $images += [pscustomobject]@{ Dir = $d; Inf = $i; Pkg = $pkg; Service = $sv.Name; Binary = $sv.Binary } }
+        }
         foreach ($dev in $devices) {
             $hit = $false
             foreach ($id in $dev.Ids) { if ($pkg.Ids -contains $id) { $hit = $true; break } }
             if (-not $hit) { continue }
             $cur = Get-DriverOf $dev.Id
             $now = if ($cur) { '{0} {1:MM/dd/yyyy},{2}' -f (Split-Path $cur.Inf -Leaf), $cur.Date, $cur.Version } else { 'no driver' }
+            if (-not $dev.Present) { $now += ', not present' }
             $what = $null
             if ($NeverMark.ContainsKey($d)) {
                 $what = "not marked ($($NeverMark[$d]))"
             } elseif ($MarkOnlyIfNoDriver.ContainsKey($d) -and $cur) {
                 $what = "not marked ($($MarkOnlyIfNoDriver[$d]))"
             } elseif (-not $cur -or (Test-Newer $pkg $cur)) {
-                $what = 'marked for reinstall'
+                $what = if ($dev.Present) { 'marked for reinstall' } else { 'marked for reinstall (not present: PnP installs it from the store when it comes back)' }
                 if (-not $mark.Contains($dev.Id)) { [void]$mark.Add($dev.Id) }
+                if (-not $dev.Present) { $absent[$dev.Id] = $true }
                 $old = $expect[$dev.Id]
                 if (-not $old -or (Test-Newer $old $pkg)) {
                     $expect[$dev.Id] = [pscustomobject]@{ Id = $dev.Id; Name = $dev.Name; Dir = $d; Inf = $i.Name; Date = $pkg.Date; Version = $pkg.Version }
@@ -321,6 +461,46 @@ foreach ($d in $dirs) {
             Say "    $($dev.Id) [$now]: $what"
         }
     }
+}
+
+# 3b. The storage hosts' services: point ImagePath at the new image.
+# $repoint: the ones to write (service, new ImagePath), $svcExpect: what the
+# follow-up check should find.
+$store = if ($FakeStore) { $FakeStore } else { Join-Path $Sys 'DriverStore\FileRepository' }
+$repoint = @()
+$svcExpect = @()
+foreach ($r in $images) {
+    $tag = "$($r.Dir): service $($r.Service)"
+    $nv = '{0:MM/dd/yyyy},{1}' -f $r.Pkg.Date, $r.Pkg.Version
+    $cur = Get-ServiceImage $r.Service
+    if (-not $cur) { Say "${tag}: not installed here, nothing to point (its device's first install sets it up)."; continue }
+    $oldInf = Join-Path (Split-Path -Parent (Resolve-ImageFile $cur)) $r.Inf.Name
+    if (-not (Test-Path -LiteralPath $oldInf)) { Say "${tag}: ImagePath $cur is not in a $($r.Inf.Name) package; left alone (an offline install, install.cmd W:\ from WinPE, updates it)."; continue }
+    $old = Read-Inf $oldInf
+    $ov = if ($old.Date) { '{0:MM/dd/yyyy},{1}' -f $old.Date, $old.Version } else { 'no DriverVer' }
+    if (-not $r.Pkg.Date -or ($old.Date -and -not (Test-Newer $r.Pkg $old))) { Say "${tag}: up to date (ImagePath $cur, $ov)."; continue }
+    $diff = Compare-InfBody $oldInf $r.Inf.FullName
+    if ($diff) { Say "${tag}: left on $cur ($ov): the INF changed beyond DriverVer ($diff), so the new image needs the new INF; an offline install (install.cmd W:\ from WinPE) updates it."; continue }
+    $src = Join-Path $r.Inf.DirectoryName $r.Binary
+    if (-not (Test-Path -LiteralPath $src)) { Say "${tag}: no $($r.Binary) in drivers\$($r.Dir)."; $failed++; continue }
+    $to = $null
+    if (-not $Plan -or $FakeStore) { $to = Find-StagedCopy $store $r.Inf.Name $src }
+    if (-not $to) {
+        if ($Plan) {
+            $to = [pscustomobject]@{ ImagePath = "\SystemRoot\System32\DriverStore\FileRepository\$($r.Inf.Name.ToLowerInvariant())_arm64_<staged>\$($r.Binary)"; File = $null }
+        } else { Say "${tag}: the staged copy of $($r.Binary) is not in $store; left on $cur."; $failed++; continue }
+    }
+    if (-not $Plan) {
+        # The boot loader checks the image's signature; never point a
+        # service at a file that does not have a good one.
+        $sig = Get-AuthenticodeSignature -LiteralPath $to.File
+        if ($sig.Status -eq 'NotSigned' -or $sig.Status -eq 'HashMismatch') { Say "${tag}: $($to.File) signature: $($sig.Status); left on $cur."; $failed++; continue }
+    }
+    if ($cur -ieq $to.ImagePath) { Say "${tag}: up to date (ImagePath $cur)."; continue }
+    Say "${tag}: $(if ($Plan) { 'would point' } else { 'points' }) ImagePath at the new package's $($r.Binary): $($to.ImagePath) (now $cur, $ov; new $nv; the INFs differ only in DriverVer). At the next boot every device of $($r.Service) loads it."
+    $repoint += [pscustomobject]@{ Service = $r.Service; Image = $to.ImagePath; Previous = $cur }
+    $svcExpect += [ordered]@{ service = $r.Service; dir = $r.Dir; inf = $r.Inf.Name; image = $to.ImagePath; previous = $cur
+                              date = $r.Pkg.Date.ToString('yyyy-MM-dd'); version = $r.Pkg.Version.ToString() }
 }
 
 # The firmware, before the restart that starts the drivers: once per chip
@@ -368,19 +548,25 @@ foreach ($u in $unmap) {
 function Get-Expected {
     $devs = @($mark | ForEach-Object {
         $e = $expect[$_]
-        [ordered]@{ id = $e.Id; name = $e.Name; dir = $e.Dir; inf = $e.Inf
+        $o = [ordered]@{ id = $e.Id; name = $e.Name; dir = $e.Dir; inf = $e.Inf
                     date = $(if ($e.Date) { $e.Date.ToString('yyyy-MM-dd') } else { '' }); version = $e.Version.ToString() }
+        # Not present at the install, marked: verify-bound.ps1 says so and
+        # checks it only once it is back.
+        if ($script:absent[$_]) { $o['absent'] = $true }
+        $o
     })
     $m = @($script:matchInfs | Where-Object { $_ })
-    $o = [ordered]@{ package = $pkgVer; board = $Board; created = (Get-Date -Format s); devices = $devs; match = $m }
+    $sv = @($script:svcExpect | Where-Object { $_ })
+    $o = [ordered]@{ package = $pkgVer; board = $Board; created = (Get-Date -Format s); devices = $devs; match = $m; services = $sv }
     ConvertTo-Json -InputObject $o -Depth 5
 }
 
-$followup = "at the next boot the SYSTEM task $VerifyTask checks that the $($mark.Count) marked device(s) took the new driver, marks any that did not once more and asks for one more restart (it restarts by itself only when nobody is signed in), then removes itself. Log: $state\verify-bound.log."
+$followup = "at the next boot the SYSTEM task $VerifyTask checks that the $($mark.Count) marked device(s) took the new driver ($($absent.Count) not present now: checked once they are back) and that the $($repoint.Count) service(s) pointed at a new image still are (sc qc), marks any device that did not once more and asks for one more restart (it restarts by itself only when nobody is signed in), then removes itself. Log: $state\verify-bound.log."
 
 if ($Plan) {
-    Say "$($mark.Count) device(s) would be marked for reinstall."
-    Say $(if ($mark.Count) { "Follow-up check (would be set up): $followup" } else { 'Follow-up check: none, nothing would be marked.' })
+    Say "$($mark.Count) device(s) would be marked for reinstall ($($absent.Count) of them not present)."
+    Say "$($repoint.Count) service(s) would be pointed at the new package's image."
+    Say $(if ($mark.Count -or $repoint.Count) { "Follow-up check (would be set up): $followup" } else { 'Follow-up check: none, nothing would be marked or pointed.' })
     if ($ExpectedOut) { Get-Expected | Out-File -FilePath $ExpectedOut -Encoding utf8 }
     exit $(if ($failed) { 1 } else { 0 })
 }
@@ -425,43 +611,40 @@ function Register-Followup {
     Register-ScheduledTask -TaskName $VerifyTask -Action $a -Trigger $t -Principal $p -Settings $s -Force | Out-Null
 }
 
-if ($mark.Count -or $unmap.Count) {
+if ($mark.Count -or $unmap.Count -or $repoint.Count) {
     # The task runs mark-reinstall.ps1 from a folder with no spaces in it.
     if ($work -match '\s') { Say "The work folder has a space in its path: $work"; exit 1 }
     New-Item -ItemType Directory -Path $work | Out-Null
     Copy-Item -LiteralPath (Join-Path $here 'mark-reinstall.ps1') -Destination $work -Force
     $mark | Out-File -FilePath (Join-Path $work 'reinstall.txt') -Encoding ascii
     if ($unmap.Count) { $unmap | Out-File -FilePath (Join-Path $work 'unmap.txt') -Encoding ascii }
-    $mlog = Join-Path $work 'mark-reinstall.log'
-    Remove-Item -LiteralPath $mlog -ErrorAction SilentlyContinue
-    $task = 'rk3576-drivers-mark'
-    $tr = "powershell -NoProfile -ExecutionPolicy Bypass -File $work\mark-reinstall.ps1"
-    & (Native 'schtasks.exe') /create /tn $task /ru SYSTEM /sc once /st 00:00 /f /tr $tr | Out-Null
-    if ($LASTEXITCODE -ne 0) { Say "schtasks /create failed (exit $LASTEXITCODE)."; $failed++ }
-    else {
-        & (Native 'schtasks.exe') /run /tn $task | Out-Null
-        for ($n = 0; $n -lt 90 -and -not (Test-Path -LiteralPath $mlog); $n++) { Start-Sleep -Seconds 1 }
-        & (Native 'schtasks.exe') /delete /tn $task /f | Out-Null
-        if (-not (Test-Path -LiteralPath $mlog)) { Say 'mark-reinstall.ps1 did not run (no log after 90 s).'; $failed++ }
-        else {
-            Get-Content -LiteralPath $mlog | ForEach-Object { Say "  $_" }
-            foreach ($id in $mark) {
-                $k = "HKLM:\SYSTEM\CurrentControlSet\Enum\$id"
-                $cf = 0
-                try { $cf = [int](Get-ItemProperty -LiteralPath $k -Name ConfigFlags).ConfigFlags } catch { }
-                if (-not ($cf -band 0x20)) { Say ("{0}: ConfigFlags 0x{1:x8}, the reinstall bit is not set." -f $id, $cf); $failed++ }
+    if ($repoint.Count) { $repoint | ForEach-Object { "$($_.Service)`t$($_.Image)" } | Out-File -FilePath (Join-Path $work 'images.txt') -Encoding ascii }
+    $ml = $null
+    try { $ml = Invoke-MarkTask $work } catch { Say "$_."; $failed++; $ml = @() }
+    if ($null -eq $ml) { Say 'mark-reinstall.ps1 did not run (no log after 90 s).'; $failed++ }
+    elseif ($ml.Count) {
+        $ml | ForEach-Object { Say "  $_" }
+        foreach ($id in $mark) {
+            $k = "HKLM:\SYSTEM\CurrentControlSet\Enum\$id"
+            $cf = 0
+            try { $cf = [int](Get-ItemProperty -LiteralPath $k -Name ConfigFlags).ConfigFlags } catch { }
+            if (-not ($cf -band 0x20)) { Say ("{0}: ConfigFlags 0x{1:x8}, the reinstall bit is not set." -f $id, $cf); $failed++ }
+        }
+        foreach ($u in $unmap) {
+            $f = $u -split ' '
+            if (Get-ItemProperty -LiteralPath "HKLM:\DRIVERS\DriverDatabase\DeviceIds\$($f[0])" -Name $f[1] -ErrorAction SilentlyContinue) {
+                Say "$($f[0]): $($f[1]) is still in the DriverDatabase."; $failed++
             }
-            foreach ($u in $unmap) {
-                $f = $u -split ' '
-                if (Get-ItemProperty -LiteralPath "HKLM:\DRIVERS\DriverDatabase\DeviceIds\$($f[0])" -Name $f[1] -ErrorAction SilentlyContinue) {
-                    Say "$($f[0]): $($f[1]) is still in the DriverDatabase."; $failed++
-                }
-            }
+        }
+        foreach ($r in $repoint) {
+            $now = Get-ServiceImage $r.Service
+            if ($now -ine $r.Image) { Say "service $($r.Service): ImagePath is $now, not $($r.Image)."; $failed++; continue }
+            Say "service $($r.Service): ImagePath $($r.Image). If Windows does not start with it, from WinPE: reg load HKLM\T W:\Windows\System32\config\SYSTEM, reg add HKLM\T\ControlSet001\Services\$($r.Service) /v ImagePath /t REG_EXPAND_SZ /d `"$($r.Previous)`" /f, reg unload HKLM\T (ControlSet001, or the set HKLM\T\Select Current names). Do not delete the new package from the DriverStore while no device is bound to it: the service runs from it."
         }
     }
 }
-Say "$($mark.Count) device(s) marked for reinstall."
-if ($mark.Count) {
+Say "$($mark.Count) device(s) marked for reinstall ($($absent.Count) of them not present), $($repoint.Count) service(s) pointed at the new image."
+if ($mark.Count -or $repoint.Count) {
     try { Register-Followup; Say "Follow-up check set up: $followup" }
     catch { Say "Could not set up the follow-up check ($_): if a device keeps its old driver after the restart, run install.cmd /online again."; $failed++ }
 }
@@ -474,5 +657,5 @@ if ($failed) {
     Write-Host "$failed step(s) failed (log: $work\install-online.log)."
     exit 1
 }
-Write-Host "RK3576 drivers $pkgVer staged. Restart Windows (shutdown /r /t 0): the marked devices install at the next boot$(if ($mark.Count) { ", and $VerifyTask checks two minutes later that they took the new driver" })."
+Write-Host "RK3576 drivers $pkgVer staged. Restart Windows (shutdown /r /t 0): the marked devices install at the next boot$(if ($repoint.Count) { ', the storage hosts load their new image' })$(if ($mark.Count -or $repoint.Count) { ", and $VerifyTask checks two minutes later that they took the new driver" })."
 exit 0

@@ -7,7 +7,11 @@
 # "PCI\CC_010802 stornvme.inf"), it first deletes value <inf> under
 # HKLM\DRIVERS\DriverDatabase\DeviceIds\<device id key>, so Plug and Play
 # no longer offers that INF for the ID (rk3xnvme on Windows 10, see
-# rk3xnvme README). Nothing else is changed.
+# rk3xnvme README). With images.txt next to this script (lines
+# "<service><TAB><ImagePath>"), it sets each service's ImagePath
+# (REG_EXPAND_SZ, the 64-bit registry view) to that path: install-online.ps1
+# points the storage hosts' services at the image of the package it just
+# staged. Nothing else is changed.
 # Log: mark-reinstall.log next to this script.
 #
 # Copyright (c) 2026 Ga Hing Woo <gahing@gahingwoo.com>
@@ -31,6 +35,23 @@ try {
                 $out += "$($f[0])  no $($f[1]) in the DriverDatabase"
             }
         }
+    }
+    $il = Join-Path $here 'images.txt'
+    if (Test-Path -LiteralPath $il) {
+        $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, [Microsoft.Win32.RegistryView]::Registry64)
+        foreach ($l in Get-Content -LiteralPath $il) {
+            $f = @($l -split "`t", 2)
+            if ($f.Count -ne 2 -or -not $f[0].Trim() -or -not $f[1].Trim()) { continue }
+            $svc = $f[0].Trim()
+            $k = $base.OpenSubKey("SYSTEM\CurrentControlSet\Services\$svc", $true)
+            if (-not $k) { $out += "$svc  no such service"; continue }
+            try {
+                $old = $k.GetValue('ImagePath', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+                $k.SetValue('ImagePath', $f[1].Trim(), [Microsoft.Win32.RegistryValueKind]::ExpandString)
+                $out += "$svc  ImagePath $old -> $($k.GetValue('ImagePath', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames))"
+            } finally { $k.Close() }
+        }
+        $base.Close()
     }
     $ids = @()
     $rl = Join-Path $here 'reinstall.txt'
