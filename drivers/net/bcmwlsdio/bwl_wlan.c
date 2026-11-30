@@ -375,7 +375,7 @@ BwlConnect(bwl_dev *Dev, const bwl_bss *Bss, const char *Passphrase)
     w->JoinFlags = 0;
 
     /* experiments that need the radio down: only on a change */
-    if ((w->Tweak & 3u) != (w->TweakApplied & 3u)) {
+    if ((w->Tweak & 0x13u) != (w->TweakApplied & 0x13u)) {
         u8 bw[8];
 
         (void)SetInt(Dev, C_DOWN, 1);
@@ -383,8 +383,16 @@ BwlConnect(bwl_dev *Dev, const bwl_bss *Bss, const char *Passphrase)
         BwlPutLe32(bw + 4, (w->Tweak & 1u) ? 1u : 7u);      /* 20, or 20/40/80 MHz */
         w->TweakSt[0] = SetVarData(Dev, "bw_cap", bw, 8);
         w->TweakSt[1] = SetVarInt(Dev, "vhtmode", (w->Tweak & 2u) ? 0u : 1u);
+        /* 16: no A-MPDU (txchanrej is counted on the A-MPDU tx status path) */
+        w->TweakSt[3] = SetVarInt(Dev, "ampdu", (w->Tweak & 16u) ? 0u : 1u);
         w->TweakSt[2] = SetInt(Dev, C_UP, 1);
-        w->TweakApplied = (w->TweakApplied & ~3u) | (w->Tweak & 3u);
+        w->TweakApplied = (w->TweakApplied & ~0x13u) | (w->Tweak & 0x13u);
+    }
+
+    if ((w->Tweak & 32u) != (w->TweakApplied & 32u)) {
+        /* 32: A-MPDU off for transmit only, radio up */
+        w->TweakSt[4] = SetVarInt(Dev, "ampdu_tx", (w->Tweak & 32u) ? 0u : 1u);
+        w->TweakApplied = (w->TweakApplied & ~32u) | (w->Tweak & 32u);
     }
 
     Dev->Step = "join: clear keys";

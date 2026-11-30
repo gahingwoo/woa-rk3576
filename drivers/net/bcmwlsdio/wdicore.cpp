@@ -366,8 +366,8 @@ PutDiag(_In_ PBWL_WIFI W)
     }
     BwlPutString(ctx, L"DiagJoin", t);
     BwlPutString(ctx, L"DiagJoinAssoc", W->JoinDiag);
-    (VOID)RtlStringCchPrintfA(t, 2048, "tweak %x applied %x bw_cap %d vhtmode %d up %d", w->Tweak, w->TweakApplied,
-                              w->TweakSt[0], w->TweakSt[1], w->TweakSt[2]);
+    (VOID)RtlStringCchPrintfA(t, 2048, "tweak %x applied %x bw_cap %d vhtmode %d up %d ampdu %d ampdu_tx %d", w->Tweak, w->TweakApplied,
+                              w->TweakSt[0], w->TweakSt[1], w->TweakSt[2], w->TweakSt[3], w->TweakSt[4]);
     BwlPutString(ctx, L"DiagTweak", t);
     PutHex(ctx, L"DiagAssocReqIes", w->AssocReqIe, w->AssocReqIeLen);
     PutHex(ctx, L"DiagAssocRspIes", w->AssocRspIe, w->AssocRspIeLen);
