@@ -25,6 +25,7 @@ struct RxPool20
     void* memory;         // Contiguous, write-combined.
     SIZE_T memorySize;
     UINT32 count;
+    LONG starved;         // 1: an advance found no free buffer (rxqueue.cpp).
 };
 
 // Called by device.cpp DeviceReleaseHardware.
@@ -33,8 +34,10 @@ void
 RxPool20Free(_Inout_ RxPool20* pool);
 
 // Called by device.cpp AdapterReturnRxBuffer20 (EVT_NET_ADAPTER_RETURN_RX_BUFFER).
+// Returns true when an advance ran out of buffers since the last return that
+// returned true: the caller then asks NetAdapterCx for another advance.
 _IRQL_requires_max_(DISPATCH_LEVEL)
-void
+bool
 RxPool20Return(_Inout_ RxPool20* pool, _In_opt_ void* returnContext);
 
 #endif // DWC_EQOS_NETCX20

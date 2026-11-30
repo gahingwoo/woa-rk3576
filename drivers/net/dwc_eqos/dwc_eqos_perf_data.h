@@ -34,6 +34,7 @@ struct PERF_DEBUG_DATA
     UINT32 RxOwnDescriptors;
     UINT32 RxDoneFragments;
     UINT32 TxDoneFragments;
+    UINT32 RxStarvedKicks; // Windows 10 build: receive advances asked for when a buffer came back to an empty pool.
 };
 
 // Each value corresponds directly to a register in the device.

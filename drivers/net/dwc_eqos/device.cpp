@@ -112,6 +112,9 @@ struct DeviceContext
     UINT32 rxOwnDescriptors; // Updated only during RxQueueAdvance.
     UINT32 rxDoneFragments; // Updated only during RxQueueAdvance.
     UINT32 txDoneFragments; // Updated only during TxQueueAdvance.
+#if DWC_EQOS_NETCX20
+    UINT32 rxStarvedKicks; // Advances asked for by AdapterReturnRxBuffer20, under queueLock.
+#endif
 };
 WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(DeviceContext, DeviceGetContext)
 
@@ -275,7 +278,7 @@ DeviceDump20(_In_ DeviceContext const* context, _In_z_ char const* where)
 
     DbgPrintEx(DPFLTR_IHVNETWORK_ID, DPFLTR_ERROR_LEVEL,
         "dwc_eqos: %s: PHY1 BMCR 0x%04x BMSR 0x%04x STAT 0x%04x; isr %u/%u ignored, dpc link %u rx %u tx %u abn %u fbe %u, "
-        "rx frags %u, tx frags %u, filter 0x%x\n",
+        "rx frags %u, tx frags %u, starved kicks %u, filter 0x%x\n",
         where,
         DeviceMdioRead20(regs, 1, 0),
         DeviceMdioRead20(regs, 1, 1),
@@ -284,6 +287,7 @@ DeviceDump20(_In_ DeviceContext const* context, _In_z_ char const* where)
         context->dpcLinkState, context->dpcRx, context->dpcTx,
         context->dpcAbnormalStatus, context->dpcFatalBusError,
         context->rxDoneFragments, context->txDoneFragments,
+        context->rxStarvedKicks,
         context->packetFilter20);
 }
 
@@ -959,8 +963,25 @@ AdapterReturnRxBuffer20(
     _In_ NETADAPTER adapter,
     _In_ NET_FRAGMENT_RETURN_CONTEXT_HANDLE rxReturnContext)
 {
+    // <= DISPATCH_LEVEL
     auto const context = DeviceGetContext(AdapterGetContext(adapter)->device);
-    RxPool20Return(&context->rxPool20, rxReturnContext);
+    if (!RxPool20Return(&context->rxPool20, rxReturnContext))
+    {
+        return;
+    }
+
+    // An advance ran out of buffers (rxqueue.cpp). If NetAdapterCx waits for
+    // a notification, give it one as the receive DPC does; if it is polling,
+    // it advances anyway.
+    WdfSpinLockAcquire(context->queueLock);
+    auto const rxQueue = context->rxQueue;
+    if (rxQueue)
+    {
+        context->rxStarvedKicks += 1;
+        NetRxQueueNotifyMoreReceivedPacketsAvailable(rxQueue);
+        context->rxQueue = nullptr;
+    }
+    WdfSpinLockRelease(context->queueLock);
 }
 
 static NET20_SET_MULTICAST_LIST AdapterSetMulticastList20;
@@ -2302,6 +2323,11 @@ PerfDataInit(
     data->RxOwnDescriptors = context->rxOwnDescriptors;
     data->RxDoneFragments = context->rxDoneFragments;
     data->TxDoneFragments = context->txDoneFragments;
+#if DWC_EQOS_NETCX20
+    data->RxStarvedKicks = context->rxStarvedKicks;
+#else
+    data->RxStarvedKicks = 0;
+#endif
 }
 
 // Implements the performance counter callback for a given DataType.

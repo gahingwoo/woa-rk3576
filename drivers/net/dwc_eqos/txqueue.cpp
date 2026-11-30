@@ -207,6 +207,8 @@ TxQueueAdvance(_In_ NETPACKETQUEUE queue)
             continue;
         }
 
+        doneFrags += 1;
+
         if (descWrite.LastDescriptor)
         {
             if (descWrite.ErrorSummary ||
