@@ -241,6 +241,8 @@ BwlScanStart(bwl_dev *Dev)
     r = SetVarData(Dev, "escan", p, (u32)sizeof(p));
     if (r) {
         w->Scanning = 0;
+    } else {
+        BwlEapolMark(Dev, 'S', w->Link);
     }
     return r;
 }
@@ -272,6 +274,7 @@ EscanEvent(bwl_dev *Dev, const bwl_event *E)
 
     if (E->Status != E_STATUS_PARTIAL) {
         if (w->Scanning) {
+            BwlEapolMark(Dev, 'E', E->Status);
             w->Scanning = 0;
             w->ScanStatus = E->Status;
             w->Events |= BWL_EV_SCAN_DONE;
@@ -321,6 +324,7 @@ BwlConnect(bwl_dev *Dev, const bwl_bss *Bss, const char *Passphrase)
     }
     if (w->Scanning) {
         (void)ScanAbort(Dev);
+        BwlEapolMark(Dev, 'A', 0);
         w->Scanning = 0;
         w->ScanStatus = 4;      /* aborted */
         w->Events |= BWL_EV_SCAN_DONE;
@@ -385,6 +389,7 @@ BwlConnect(bwl_dev *Dev, const bwl_bss *Bss, const char *Passphrase)
     w->JoinChanspec = BwlGetLe16(j + 48);
     w->Link = BWL_LINK_CONNECTING;
     BwlMemCpy(w->Bssid, Bss->Bssid, 6);
+    BwlEapolMark(Dev, 'J', w->JoinChanspec);
     r = BwlDcmd(Dev, C_SET_SSID, 1, j, (u32)sizeof(j), NULL, 0, NULL, NULL, WLAN_TIMEOUT_MS);
     if (r) {
         w->Link = BWL_LINK_DOWN;
@@ -422,6 +427,7 @@ BwlSetKey(bwl_dev *Dev, int Pairwise, unsigned KeyIdx, const u8 *Key, u32 Len)
     if (r == 0) {
         r = SetVarInt(Dev, "wsec", WSEC_AES);
     }
+    BwlEapolMark(Dev, 'K', (u32)Pairwise);
     if (r == 0) {
         w->Keys++;
         if (Pairwise) {
@@ -745,6 +751,40 @@ BwlEapolNote(bwl_dev *Dev, u8 Dir, const u8 *Eth, u32 Len, unsigned Prio)
         BwlMemCpy(r->Kd, e + EK_KD, n);
         r->KdShown = (u8)n;
     }
+}
+
+void
+BwlEapolMark(bwl_dev *Dev, u8 What, u32 Arg)
+{
+    bwl_wlan *w = &Dev->Wlan;
+    bwl_eapol_rec *r = &w->EapolLog[w->EapolSeq % BWL_EAPOL_LOG];
+
+    BwlMemSet(r, 0, (u32)sizeof(*r));
+    r->Seq = ++w->EapolSeq;
+    r->Dir = What;
+    r->ReplayLo = Arg;
+}
+
+int
+BwlFwVarIntParam(bwl_dev *Dev, const char *Name, u32 Param, u32 *Val)
+{
+    u8 *s = BwlScratch(Dev);
+    u8 b[4];
+    u32 nl = BwlStrLen(Name) + 1;
+    int r;
+
+    *Val = 0xFFFFFFFFu;
+    if (!Dev->FwRunning) {
+        return BWL_E_STATE;
+    }
+    BwlMemCpy(s, Name, nl);
+    BwlPutLe32(s + nl, Param);
+    BwlMemSet(b, 0, 4);
+    r = BwlDcmd(Dev, C_GET_VAR, 0, s, nl + 4, b, 4, NULL, NULL, WLAN_TIMEOUT_MS);
+    if (r == 0) {
+        *Val = BwlGetLe32(b);
+    }
+    return r;
 }
 
 int

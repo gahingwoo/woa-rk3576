@@ -250,6 +250,28 @@ PutPkt(_In_ PBWL_DEVICE_CONTEXT Ctx, _In_ PCWSTR Name, _In_reads_(5) const u32 *
     BwlPutString(Ctx, Name, t);
 }
 
+/* At the association: the chanspec, the channel's flags and the country
+ * the firmware runs with, into W->JoinDiag. */
+static VOID
+JoinDiag(_In_ PBWL_WIFI W)
+{
+    bwl_dev *d = &W->Ctx->Bwl;
+    u32 cs = 0, pci = 0, pci20 = 0;
+    u8 c[12];
+    u32 got = 0;
+
+    RtlZeroMemory(c, sizeof(c));
+    (VOID)BwlFwVarInt(d, "chanspec", &cs);
+    (VOID)BwlFwVarIntParam(d, "per_chan_info", cs & 0xFFFFu, &pci);
+    (VOID)BwlFwVarIntParam(d, "per_chan_info", d->Wlan.JoinChanspec, &pci20);
+    (VOID)BwlGetVar(d, "country", c, (u32)sizeof(c), &got, NULL);
+    (VOID)RtlStringCchPrintfA(W->JoinDiag, sizeof(W->JoinDiag),
+        "asked %04x fw chanspec %x per_chan_info %x (asked %x) country %c%c rev %d ccode %c%c bssid %02x%02x%02x%02x%02x%02x",
+        d->Wlan.JoinChanspec, cs, pci, pci20, c[0] ? c[0] : '-', c[1] ? c[1] : '-', (int)BwlGetLe32(c + 4),
+        c[8] ? c[8] : '-', c[9] ? c[9] : '-', d->Wlan.Bssid[0], d->Wlan.Bssid[1], d->Wlan.Bssid[2],
+        d->Wlan.Bssid[3], d->Wlan.Bssid[4], d->Wlan.Bssid[5]);
+}
+
 /* EAPOL frames, events, the join's elements and the firmware's counters,
  * when a frame or an event came since the last time. */
 static VOID
@@ -286,6 +308,12 @@ PutDiag(_In_ PBWL_WIFI W)
     for (i = first; i <= last && i != 0; i++) {
         const bwl_eapol_rec *r = &w->EapolLog[(i - 1) % BWL_EAPOL_LOG];
         ULONG k;
+
+        if (r->Dir != 'R' && r->Dir != 'T') {
+            (VOID)RtlStringCchPrintfExA(p, left, &p, &left, 0, "%u %c %x\n", r->Seq, r->Dir ? r->Dir : '?',
+                                        r->ReplayLo);
+            continue;
+        }
 
         (VOID)RtlStringCchPrintfExA(p, left, &p, &left, 0,
             "%u %c p%u %02x%02x%02x%02x%02x%02x<%02x%02x%02x%02x%02x%02x len %u v%u t%u bl %u d%u ki %04x kl %u rc %x:%x kdl %u",
@@ -337,6 +365,7 @@ PutDiag(_In_ PBWL_WIFI W)
         }
     }
     BwlPutString(ctx, L"DiagJoin", t);
+    BwlPutString(ctx, L"DiagJoinAssoc", W->JoinDiag);
     PutHex(ctx, L"DiagAssocReqIes", w->AssocReqIe, w->AssocReqIeLen);
     PutHex(ctx, L"DiagAssocRspIes", w->AssocRspIe, w->AssocRspIeLen);
     rsn = W->ConnBodyLen > 12 ? BwlFindIe(W->ConnBody + 12, W->ConnBodyLen - 12u, 48) : NULL;
@@ -908,6 +937,7 @@ ConnEvents(_In_ PBWL_WIFI W)
         w->Events &= ~(BWL_EV_ASSOC | BWL_EV_KEYED);
         if (w->ConnStatus == 0 && w->Link >= BWL_LINK_ASSOCIATED) {
             RtlCopyMemory(W->ConnBssid, w->Bssid, 6);
+            JoinDiag(W);
             BwlNetPeerUp(ctx, W->ConnBssid);
             IndicateAssociation(W, TRUE);
             W->Connected = TRUE;
@@ -1147,6 +1177,10 @@ Dispatch(_In_ PBWL_WIFI W, _In_ BWL_REQ Request)
         W->Trace[W->TraceCount] = id;
     }
     W->TraceCount++;
+    /* diagnostics: what Windows asks for between the join and the keys */
+    if (W->Ctx->Bwl.Wlan.Link == BWL_LINK_CONNECTING || W->Ctx->Bwl.Wlan.Link == BWL_LINK_ASSOCIATED) {
+        BwlEapolMark(&W->Ctx->Bwl, 'W', id);
+    }
     if (h == NULL || inLen < sizeof(WDI_MESSAGE_HEADER)) {
         BwlFeReqComplete(W, Request, STATUS_INVALID_PARAMETER, 0);
         return;

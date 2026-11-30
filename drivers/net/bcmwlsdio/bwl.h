@@ -182,7 +182,7 @@ typedef struct bwl_net_ops {
  * sent unencrypted, which is our RSN element in message 2) and the
  * firmware events of the last joins.
  */
-#define BWL_EAPOL_LOG       16u
+#define BWL_EAPOL_LOG       32u
 #define BWL_EAPOL_KD_MAX    40u
 typedef struct bwl_eapol_rec {
     u8   Dir;                   /* 'R' from the firmware, 'T' to it */
@@ -591,6 +591,11 @@ int  BwlFwCounters(bwl_dev *Dev, u8 *Out, u32 Cap, u32 *OutLen);
 int  BwlFwPktCnts(bwl_dev *Dev, u32 Out[5]);
 /* Diagnostics: a firmware variable read raw (chanspec, wsec, wpa_auth...). */
 int  BwlFwVarInt(bwl_dev *Dev, const char *Name, u32 *Val);
+/* The same with a 32-bit parameter after the name (per_chan_info). */
+int  BwlFwVarIntParam(bwl_dev *Dev, const char *Name, u32 Param, u32 *Val);
+/* Diagnostics: a marker in the EAPOL log (S scan, E scan end, A abort,
+ * J join, K key) with one number. */
+void BwlEapolMark(bwl_dev *Dev, u8 What, u32 Arg);
 
 /* The event handler (bwl_ctl.c calls it for every firmware event). */
 void BwlWlanEvent(bwl_dev *Dev, const bwl_event *E);

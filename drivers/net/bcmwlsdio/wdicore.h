@@ -118,6 +118,7 @@ typedef struct _BWL_WIFI {
     ULONG CntConnectLen, CntDropLen;
     u32   PktConnect[5], PktDrop[5];
     u32   DiagEapolSeq, DiagEvSeq;
+    CHAR  JoinDiag[192];
 
     PVOID Fe;                           /* the front end's own state */
 
