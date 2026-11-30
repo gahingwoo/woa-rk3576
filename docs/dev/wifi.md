@@ -226,7 +226,7 @@ Written by the driver:
 
 | Value | |
 |---|---|
-| `LastStep`, `PrevStep`, `StepSeq` | the bring-up step, flushed at each step |
+| `LastStep`, `PrevStep`, `StepSeq` | the bring-up step, flushed at each step in stages 0 to 2 (stage 3: lazy flush) |
 | `FwState` | `stage 0: ...`, `identified`, `downloaded`, `started`, `running`, or `failed: <step> (<error>)` |
 | `LastError`, `ErrorDetail` | the core's error code (-1 I/O, -2 timeout, -3 not the expected chip, -4 bad file or frame, -5 no space, -6 verify, -7 firmware error, -8 state, -9 no credit) and a step-specific word (an address, a register value) |
 | `SdOpenStatus`, `FunctionNumber`, `FunctionNumberStatus`, `BusDriverVersion`, `BusWidth`, `BusClock`, `HostBlockLength`, `FunctionBlockLength`, `SetBlockLengthStatus` | what sdbus reports |

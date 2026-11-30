@@ -11,8 +11,9 @@
  * sources also build bcmwlwdi.sys (BWL_WDI): an NDIS WDI miniport for
  * Windows 10 (wdi.cpp, wdital.c), with the same WDI message handling
  * (wdicore.cpp) and the same bring-up (bringup.c). Everything
- * it learns goes to the device's registry key (Device Parameters), flushed,
- * so a board session can read it afterwards.
+ * it learns goes to the device's registry key (Device Parameters), so a
+ * board session can read it afterwards (flushed only from the bring-up work
+ * item, see FlushThread).
  *
  * Copyright (c) 2026 Ga Hing Woo <gahing@gahingwoo.com>
  * SPDX-License-Identifier: GPL-2.0-only
@@ -101,6 +102,16 @@ typedef struct _BWL_DEVICE_CONTEXT {
     ULONG GuardErrors;          /* pool.c: buffers found written past their end */
 
     LONG StepSeq;
+
+    /*
+     * The one thread whose breadcrumbs are flushed to disk: the bring-up
+     * work item (stage 0 to 2). Every other caller runs inside a PnP or
+     * power callback, where the PnP worker holds the device tree lock, and
+     * a hive flush there waited on its log write for minutes on the CM5-IO
+     * (Windows 11 on NVMe, 2026-11-30). Those values reach the disk with
+     * the registry's own lazy flush.
+     */
+    PKTHREAD FlushThread;
 
     /* Stage 3: decided in DeviceAdd (Class Net, function 1, Stage 3) */
     BOOLEAN WifiMode;

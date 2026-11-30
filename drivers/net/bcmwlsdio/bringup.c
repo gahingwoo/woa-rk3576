@@ -137,8 +137,11 @@ BwlDelayMs(_In_ ULONG Ms)
 }
 
 /*
- * The step the bring-up is in, flushed to disk at once, so that a hang
- * leaves it readable after a reset: LastStep, PrevStep, StepSeq.
+ * The step the bring-up is in: LastStep, PrevStep, StepSeq. Flushed to disk
+ * at once from the bring-up work item, so that a hang there leaves it
+ * readable after a reset; from anywhere else (PrepareHardware and the other
+ * PnP callbacks hold the PnP device tree lock) the registry's lazy flush
+ * writes it a few seconds later. See FlushThread in bcmwlsdio.h.
  */
 VOID
 BwlCrumb(_In_ PBWL_DEVICE_CONTEXT Ctx, _In_ PCSTR Step)
@@ -170,7 +173,9 @@ BwlCrumb(_In_ PBWL_DEVICE_CONTEXT Ctx, _In_ PCSTR Step)
     (VOID)WdfRegistryAssignUnicodeString(key, &n, &v);
     RtlInitUnicodeString(&n, L"StepSeq");
     (VOID)WdfRegistryAssignULong(key, &n, (ULONG)InterlockedIncrement(&Ctx->StepSeq));
-    (VOID)ZwFlushKey(WdfRegistryWdmGetHandle(key));
+    if (Ctx->FlushThread == KeGetCurrentThread()) {
+        (VOID)ZwFlushKey(WdfRegistryWdmGetHandle(key));
+    }
     WdfRegistryClose(key);
 }
 
@@ -445,7 +450,7 @@ BwlBringUp(_In_ PBWL_DEVICE_CONTEXT Ctx)
     /*
      * Download and start with nothing in between: brcmfmac asks for the
      * HT clock microseconds after the CPU release. The registry writes
-     * (each flushed to disk) wait until the start is done.
+     * (and the flushes) wait until the start is done.
      */
     /* StartGapMs (Device Parameters, test only, default 0): a pause between
      * the CPU release and the HT request, to reproduce the old order. */
