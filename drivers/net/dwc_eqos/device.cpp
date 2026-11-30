@@ -112,6 +112,9 @@ struct DeviceContext
     UINT32 rxOwnDescriptors; // Updated only during RxQueueAdvance.
     UINT32 rxDoneFragments; // Updated only during RxQueueAdvance.
     UINT32 txDoneFragments; // Updated only during TxQueueAdvance.
+#if DWC_EQOS_NETCX20
+    UINT32 rxStarvedKicks; // Advances asked for by AdapterReturnRxBuffer20, under queueLock.
+#endif
 };
 WDF_DECLARE_CONTEXT_TYPE_WITH_NAME(DeviceContext, DeviceGetContext)
 
@@ -959,8 +962,25 @@ AdapterReturnRxBuffer20(
     _In_ NETADAPTER adapter,
     _In_ NET_FRAGMENT_RETURN_CONTEXT_HANDLE rxReturnContext)
 {
+    // <= DISPATCH_LEVEL
     auto const context = DeviceGetContext(AdapterGetContext(adapter)->device);
-    RxPool20Return(&context->rxPool20, rxReturnContext);
+    if (!RxPool20Return(&context->rxPool20, rxReturnContext))
+    {
+        return;
+    }
+
+    // An advance ran out of buffers (rxqueue.cpp). If NetAdapterCx waits for
+    // a notification, give it one as the receive DPC does; if it is polling,
+    // it advances anyway.
+    WdfSpinLockAcquire(context->queueLock);
+    auto const rxQueue = context->rxQueue;
+    if (rxQueue)
+    {
+        context->rxStarvedKicks += 1;
+        NetRxQueueNotifyMoreReceivedPacketsAvailable(rxQueue);
+        context->rxQueue = nullptr;
+    }
+    WdfSpinLockRelease(context->queueLock);
 }
 
 static NET20_SET_MULTICAST_LIST AdapterSetMulticastList20;

@@ -71,14 +71,17 @@ RxPool20Free(RxPool20* pool)
 }
 
 _Use_decl_annotations_
-void
+bool
 RxPool20Return(RxPool20* pool, void* returnContext)
 {
     // nullptr for the discarded NBL of a packet the driver ignored.
-    if (returnContext != nullptr)
+    if (returnContext == nullptr)
     {
-        InterlockedPushEntrySList(&pool->freeList, &static_cast<RxBuffer20*>(returnContext)->entry);
+        return false;
     }
+
+    InterlockedPushEntrySList(&pool->freeList, &static_cast<RxBuffer20*>(returnContext)->entry);
+    return InterlockedExchange(&pool->starved, 0) != 0;
 }
 
 static RxBuffer20*
@@ -124,6 +127,7 @@ RxPool20Reset(_Inout_ RxPool20* pool, UINT32 count, UINT32 bufferSize, PHYSICAL_
         pool->count = count;
     }
 
+    pool->starved = 0;
     InitializeSListHead(&pool->freeList);
     for (UINT32 i = 0; i != pool->count; i += 1)
     {
@@ -364,10 +368,22 @@ RxQueueAdvance(_In_ NETPACKETQUEUE queue)
             }
 
 #if DWC_EQOS_NETCX20
-            auto const buffer = RxPool20Pop(context->pool);
+            auto buffer = RxPool20Pop(context->pool);
             if (buffer == nullptr)
             {
-                break; // All in the stack: more come back before the next advance.
+                // Every buffer is in the stack. If the ring runs empty now,
+                // the DMA stops (receive buffer unavailable), no receive
+                // interrupt comes, and NetAdapterCx, waiting for one, never
+                // advances again: receive stalled for good under sustained
+                // inbound traffic on Windows 10. The flag makes the next
+                // EvtAdapterReturnRxBuffer ask for an advance. Set before the
+                // second try, so a buffer returned in between is not missed.
+                InterlockedExchange(&context->pool->starved, 1);
+                buffer = RxPool20Pop(context->pool);
+                if (buffer == nullptr)
+                {
+                    break;
+                }
             }
 
             {
