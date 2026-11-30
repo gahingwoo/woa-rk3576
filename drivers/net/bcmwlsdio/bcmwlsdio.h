@@ -139,6 +139,8 @@ typedef struct _BWL_DEVICE_CONTEXT {
     UCHAR TxGather[1700];           /* one packet's fragments (the TX queue serialises) */
     UCHAR TxEth[1700];              /* the gathered 802.11 frame as Ethernet */
     ULONG TxFrames, TxDrops, TxErrors, RxFrames, RxDrops;
+    UCHAR TxEapolHdr[34];           /* diagnostics: Windows' last EAPOL frame, its 802.11 header and LLC */
+    ULONG TxEapolHdrLen, TxEapolLen;
 
     struct _BWL_WIFI *Wifi;         /* wificx.cpp, from DeviceAdd on (stage 3 only) */
 
@@ -189,6 +191,9 @@ VOID BwlCrumb(_In_ PBWL_DEVICE_CONTEXT Ctx, _In_ PCSTR Step);
 VOID BwlPutULong(_In_ PBWL_DEVICE_CONTEXT Ctx, _In_ PCWSTR Name, _In_ ULONG Value);
 VOID BwlPutString(_In_ PBWL_DEVICE_CONTEXT Ctx, _In_ PCWSTR Name, _In_ PCSTR Value);
 VOID BwlPutWString(_In_ PBWL_DEVICE_CONTEXT Ctx, _In_ PCWSTR Name, _In_ PCWSTR Value);
+VOID BwlPutBinary(_In_ PBWL_DEVICE_CONTEXT Ctx, _In_ PCWSTR Name, _In_reads_bytes_(Len) const VOID *Value, _In_ ULONG Len);
+/* The firmware console's buffer to FwConsole. */
+VOID BwlRecordConsole(_In_ PBWL_DEVICE_CONTEXT Ctx);
 ULONG BwlGetULong(_In_ PBWL_DEVICE_CONTEXT Ctx, _In_ PCWSTR Name, _In_ ULONG Default);
 /* A REG_SZ setting as ASCII (other characters become '?'); 0 if absent. */
 ULONG BwlGetAscii(_In_ PBWL_DEVICE_CONTEXT Ctx, _In_ PCWSTR Name, _Out_writes_(Cap) PCHAR Out, _In_ ULONG Cap);

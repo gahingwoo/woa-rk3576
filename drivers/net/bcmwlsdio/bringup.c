@@ -62,6 +62,19 @@ BwlPutWString(_In_ PBWL_DEVICE_CONTEXT Ctx, _In_ PCWSTR Name, _In_ PCWSTR Value)
     }
 }
 
+VOID
+BwlPutBinary(_In_ PBWL_DEVICE_CONTEXT Ctx, _In_ PCWSTR Name, _In_reads_bytes_(Len) const VOID *Value, _In_ ULONG Len)
+{
+    WDFKEY key;
+    UNICODE_STRING n;
+
+    if (NT_SUCCESS(BwlOpenDeviceKey(Ctx, KEY_WRITE, &key))) {
+        RtlInitUnicodeString(&n, Name);
+        (VOID)WdfRegistryAssignValue(key, &n, REG_BINARY, Len, (PVOID)Value);
+        WdfRegistryClose(key);
+    }
+}
+
 /* ASCII to a registry string; control characters other than newline become '?'. */
 #define PUT_MAX 2048
 VOID
@@ -325,8 +338,8 @@ RecordChip(_In_ PBWL_DEVICE_CONTEXT Ctx)
     BwlPutString(Ctx, L"Cores", cores);
 }
 
-static VOID
-RecordConsole(_In_ PBWL_DEVICE_CONTEXT Ctx)
+VOID
+BwlRecordConsole(_In_ PBWL_DEVICE_CONTEXT Ctx)
 {
     PCHAR buf = (PCHAR)BwlBufAlloc(POOL_FLAG_PAGED, PUT_MAX + 1, "console");
 
@@ -471,7 +484,7 @@ BwlBringUp(_In_ PBWL_DEVICE_CONTEXT Ctx)
     RecordStart(Ctx);
     if (r) {
         (VOID)BwlReadShared(d);
-        RecordConsole(Ctx);
+        BwlRecordConsole(Ctx);
         Fail(Ctx, r);
         goto out;
     }
@@ -485,7 +498,7 @@ BwlBringUp(_In_ PBWL_DEVICE_CONTEXT Ctx)
     r = BwlGetInt(d, C_GET_VERSION, &v, &fws);
     if (r) {
         BwlPutULong(Ctx, L"FwCmdStatus", (ULONG)fws);
-        RecordConsole(Ctx);
+        BwlRecordConsole(Ctx);
         Fail(Ctx, r);
         goto out;
     }
@@ -508,7 +521,7 @@ BwlBringUp(_In_ PBWL_DEVICE_CONTEXT Ctx)
     RtlZeroMemory(text, sizeof(text));
     r = BwlGetVar(d, "ver", (u8 *)text, sizeof(text) - 1, &outLen, &fws);
     if (r) {
-        RecordConsole(Ctx);
+        BwlRecordConsole(Ctx);
         Fail(Ctx, r);
         goto out;
     }
@@ -520,7 +533,7 @@ BwlBringUp(_In_ PBWL_DEVICE_CONTEXT Ctx)
     }
 
     (VOID)BwlPollOnce(d);
-    RecordConsole(Ctx);
+    BwlRecordConsole(Ctx);
     PutCounters(Ctx);
     BwlPutString(Ctx, L"FwState", "running");
     BwlCrumb(Ctx, "firmware running");

@@ -176,6 +176,38 @@ typedef struct bwl_net_ops {
 
 #define BWL_ASSOC_IE_MAX    512u
 
+/*
+ * Diagnostics: the EAPOL frames that passed (headers and the key frame's
+ * public fields only: no nonce, MIC, IV or RSC; key data only for what we
+ * sent unencrypted, which is our RSN element in message 2) and the
+ * firmware events of the last joins.
+ */
+#define BWL_EAPOL_LOG       16u
+#define BWL_EAPOL_KD_MAX    40u
+typedef struct bwl_eapol_rec {
+    u8   Dir;                   /* 'R' from the firmware, 'T' to it */
+    u8   Prio;                  /* BCDC priority */
+    u8   Da[6], Sa[6];
+    u16  FrameLen;              /* Ethernet frame */
+    u8   Ver, Type;
+    u16  BodyLen;               /* EAPOL body length field */
+    u8   Desc;
+    u16  KeyInfo, KeyLen;
+    u32  ReplayHi, ReplayLo;
+    u16  KeyDataLen;
+    u8   KdShown;
+    u8   Kd[BWL_EAPOL_KD_MAX];
+    u32  Seq;
+} bwl_eapol_rec;
+
+#define BWL_EV_LOG          24u
+typedef struct bwl_ev_rec {
+    u16  Type, Flags;
+    u32  Status, Reason, Auth;
+    u8   Addr[6];
+    u32  Seq;
+} bwl_ev_rec;
+
 typedef struct bwl_wlan {
     const bwl_net_ops *Net;     /* NULL: data frames dropped, scan results counted only */
     u8   Mac[6];
@@ -220,6 +252,13 @@ typedef struct bwl_wlan {
     u32  LastFwStatus;          /* the firmware's status for the last refused command */
     u32  JoinFlags;             /* bwl_wlan.c: the join's progress */
     u8   ScanBody[2048];        /* bwl_wlan.c: an escan record as a frame body */
+
+    /* diagnostics (bwl_wlan.c: BwlEapolNote, the event log) */
+    bwl_eapol_rec EapolLog[BWL_EAPOL_LOG];
+    u32  EapolSeq;
+    bwl_ev_rec EvLog[BWL_EV_LOG];
+    u32  EvSeq;
+    u16  JoinChanspec;          /* what the last C_SET_SSID asked for */
 } bwl_wlan;
 
 /*
@@ -542,6 +581,16 @@ int  BwlDisconnect(bwl_dev *Dev, u16 Reason);
 
 /* Rate and RSSI of the current link into Dev->Wlan. */
 int  BwlLinkInfo(bwl_dev *Dev);
+
+/* Diagnostics: note an EAPOL frame passing ('R' or 'T'). */
+void BwlEapolNote(bwl_dev *Dev, u8 Dir, const u8 *Eth, u32 Len, unsigned Prio);
+
+/* Diagnostics: the firmware's "counters" (raw wl_cnt) and C_GET_PKTCNTS
+ * (rx good, rx bad, tx good, tx bad, rx other-cast). 0 or an error. */
+int  BwlFwCounters(bwl_dev *Dev, u8 *Out, u32 Cap, u32 *OutLen);
+int  BwlFwPktCnts(bwl_dev *Dev, u32 Out[5]);
+/* Diagnostics: a firmware variable read raw (chanspec, wsec, wpa_auth...). */
+int  BwlFwVarInt(bwl_dev *Dev, const char *Name, u32 *Val);
 
 /* The event handler (bwl_ctl.c calls it for every firmware event). */
 void BwlWlanEvent(bwl_dev *Dev, const bwl_event *E);

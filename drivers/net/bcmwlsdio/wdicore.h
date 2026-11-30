@@ -112,6 +112,13 @@ typedef struct _BWL_WIFI {
     ULONG TraceCount;
     ULONG LastRecordMs;
 
+    /* diagnostics: firmware counters at the last connect and the last drop */
+#define BWL_WIFI_CNT_MAX 1600
+    UCHAR CntConnect[BWL_WIFI_CNT_MAX], CntDrop[BWL_WIFI_CNT_MAX];
+    ULONG CntConnectLen, CntDropLen;
+    u32   PktConnect[5], PktDrop[5];
+    u32   DiagEapolSeq, DiagEvSeq;
+
     PVOID Fe;                           /* the front end's own state */
 
     UCHAR Body[BWL_WIFI_BODY_BUF];

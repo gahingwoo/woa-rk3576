@@ -382,6 +382,7 @@ BwlConnect(bwl_dev *Dev, const bwl_bss *Bss, const char *Passphrase)
     BwlMemCpy(j + 36, Bss->Bssid, 6);
     BwlPutLe32(j + 44, 1);
     BwlPutLe16(j + 48, BwlChanspec(w->IoType, Bss->Channel, Bss->Band));
+    w->JoinChanspec = BwlGetLe16(j + 48);
     w->Link = BWL_LINK_CONNECTING;
     BwlMemCpy(w->Bssid, Bss->Bssid, 6);
     r = BwlDcmd(Dev, C_SET_SSID, 1, j, (u32)sizeof(j), NULL, 0, NULL, NULL, WLAN_TIMEOUT_MS);
@@ -519,6 +520,17 @@ BwlWlanEvent(bwl_dev *Dev, const bwl_event *E)
 {
     bwl_wlan *w = &Dev->Wlan;
 
+    if (E->Type != E_ESCAN_RESULT) {
+        bwl_ev_rec *r = &w->EvLog[w->EvSeq % BWL_EV_LOG];
+
+        r->Seq = ++w->EvSeq;
+        r->Type = (u16)E->Type;
+        r->Flags = E->Flags;
+        r->Status = E->Status;
+        r->Reason = E->Reason;
+        r->Auth = E->AuthType;
+        BwlMemCpy(r->Addr, E->Addr, 6);
+    }
     switch (E->Type) {
     case E_ESCAN_RESULT:
         EscanEvent(Dev, E);
@@ -671,4 +683,110 @@ BwlAssocRspBody(const bwl_dev *Dev, u8 *Out, u32 Max)
     BwlPutLe16(Out + 4, (u16)((w->AssocAid ? w->AssocAid : 1u) | 0xC000u));
     BwlMemCpy(Out + 6, w->AssocRspIe, w->AssocRspIeLen);
     return 6u + w->AssocRspIeLen;
+}
+
+/* ------------------------------------------------------------ diagnostics */
+
+/*
+ * EAPOL-Key (IEEE 802.11-2016 12.7.2), from the EAPOL header: version,
+ * type, body length (BE), descriptor type, key information (BE), key
+ * length (BE), replay counter (8), nonce (32), IV (16), RSC (8), reserved
+ * (8), MIC (16), key data length (BE), key data.
+ */
+#define EK_INFO     5u
+#define EK_KEYLEN   7u
+#define EK_REPLAY   9u
+#define EK_KDLEN    97u
+#define EK_KD       99u
+
+void
+BwlEapolNote(bwl_dev *Dev, u8 Dir, const u8 *Eth, u32 Len, unsigned Prio)
+{
+    bwl_wlan *w = &Dev->Wlan;
+    bwl_eapol_rec *r = &w->EapolLog[w->EapolSeq % BWL_EAPOL_LOG];
+    const u8 *e = Eth + 14;
+    u32 el = Len >= 14 ? Len - 14 : 0;
+
+    BwlMemSet(r, 0, (u32)sizeof(*r));
+    r->Seq = ++w->EapolSeq;
+    r->Dir = Dir;
+    r->Prio = (u8)Prio;
+    if (Len < 14) {
+        return;
+    }
+    BwlMemCpy(r->Da, Eth, 6);
+    BwlMemCpy(r->Sa, Eth + 6, 6);
+    r->FrameLen = (u16)Len;
+    if (el < 4) {
+        return;
+    }
+    r->Ver = e[0];
+    r->Type = e[1];
+    r->BodyLen = BwlGetBe16(e + 2);
+    if (e[1] != 3 || el < EK_KD) {
+        return;
+    }
+    r->Desc = e[4];
+    r->KeyInfo = BwlGetBe16(e + EK_INFO);
+    r->KeyLen = BwlGetBe16(e + EK_KEYLEN);
+    r->ReplayHi = BwlGetBe32(e + EK_REPLAY);
+    r->ReplayLo = BwlGetBe32(e + EK_REPLAY + 4);
+    r->KeyDataLen = BwlGetBe16(e + EK_KDLEN);
+    /* only our own unencrypted key data (message 2: the RSN element) */
+    if (Dir == 'T' && !(r->KeyInfo & 0x1000u)) {
+        u32 n = el - EK_KD;
+
+        if (n > r->KeyDataLen) {
+            n = r->KeyDataLen;
+        }
+        if (n > BWL_EAPOL_KD_MAX) {
+            n = BWL_EAPOL_KD_MAX;
+        }
+        BwlMemCpy(r->Kd, e + EK_KD, n);
+        r->KdShown = (u8)n;
+    }
+}
+
+int
+BwlFwCounters(bwl_dev *Dev, u8 *Out, u32 Cap, u32 *OutLen)
+{
+    int fws = 0;
+
+    *OutLen = 0;
+    if (!Dev->FwRunning) {
+        return BWL_E_STATE;
+    }
+    return BwlGetVar(Dev, "counters", Out, Cap, OutLen, &fws);
+}
+
+int
+BwlFwPktCnts(bwl_dev *Dev, u32 Out[5])
+{
+    u8 b[20];
+    int r, i;
+
+    BwlMemSet(b, 0, (u32)sizeof(b));
+    if (!Dev->FwRunning) {
+        return BWL_E_STATE;
+    }
+    r = BwlDcmd(Dev, C_GET_PKTCNTS, 0, b, (u32)sizeof(b), b, (u32)sizeof(b), NULL, NULL, WLAN_TIMEOUT_MS);
+    for (i = 0; i < 5; i++) {
+        Out[i] = r == 0 ? BwlGetLe32(b + 4 * i) : 0;
+    }
+    return r;
+}
+
+int
+BwlFwVarInt(bwl_dev *Dev, const char *Name, u32 *Val)
+{
+    u8 b[4];
+    int r;
+
+    BwlMemSet(b, 0, 4);
+    if (!Dev->FwRunning) {
+        return BWL_E_STATE;
+    }
+    r = BwlGetVar(Dev, Name, b, 4, NULL, NULL);
+    *Val = r == 0 ? BwlGetLe32(b) : 0xFFFFFFFFu;
+    return r;
 }

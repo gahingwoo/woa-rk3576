@@ -203,6 +203,159 @@ Service(_In_ PBWL_WIFI W)
     return n;
 }
 
+
+/* ---------------------------------------------------------- diagnostics */
+
+/* The firmware's counters now (worker thread, outside the receive path). */
+static VOID
+CntSnapshot(_In_ PBWL_WIFI W, _Out_writes_bytes_(BWL_WIFI_CNT_MAX) UCHAR *Buf, _Out_ ULONG *Len, _Out_writes_(5) u32 *Pkt)
+{
+    bwl_dev *d = &W->Ctx->Bwl;
+    u32 got = 0;
+
+    *Len = 0;
+    RtlZeroMemory(Buf, BWL_WIFI_CNT_MAX);
+    if (!W->Ctx->FwReady) {
+        RtlZeroMemory(Pkt, 5 * sizeof(u32));
+        return;
+    }
+    if (BwlFwCounters(d, Buf, BWL_WIFI_CNT_MAX, &got) == BWL_OK) {
+        *Len = got < BWL_WIFI_CNT_MAX ? got : BWL_WIFI_CNT_MAX;
+    }
+    (VOID)BwlFwPktCnts(d, Pkt);
+}
+
+static VOID
+PutHex(_In_ PBWL_DEVICE_CONTEXT Ctx, _In_ PCWSTR Name, _In_reads_bytes_(Len) const UCHAR *B, _In_ ULONG Len)
+{
+    CHAR t[2 * 640 + 1];
+    PCHAR p = t;
+    size_t left = sizeof(t);
+    ULONG i;
+
+    t[0] = 0;
+    for (i = 0; i < Len && i < 640; i++) {
+        (VOID)RtlStringCchPrintfExA(p, left, &p, &left, 0, "%02x", B[i]);
+    }
+    BwlPutString(Ctx, Name, t);
+}
+
+static VOID
+PutPkt(_In_ PBWL_DEVICE_CONTEXT Ctx, _In_ PCWSTR Name, _In_reads_(5) const u32 *P)
+{
+    CHAR t[96];
+
+    (VOID)RtlStringCchPrintfA(t, sizeof(t), "rxgood %u rxbad %u txgood %u txbad %u rxocast %u",
+                              P[0], P[1], P[2], P[3], P[4]);
+    BwlPutString(Ctx, Name, t);
+}
+
+/* EAPOL frames, events, the join's elements and the firmware's counters,
+ * when a frame or an event came since the last time. */
+static VOID
+PutDiag(_In_ PBWL_WIFI W)
+{
+    PBWL_DEVICE_CONTEXT ctx = W->Ctx;
+    bwl_wlan *w = &ctx->Bwl.Wlan;
+    PCHAR t;
+    PCHAR p;
+    size_t left;
+    ULONG i, first, last;
+    u32 v, pkt[5];
+    const u8 *rsn;
+    UCHAR *now;
+    ULONG nowLen = 0;
+
+    if (w->EapolSeq == W->DiagEapolSeq && w->EvSeq == W->DiagEvSeq) {
+        return;
+    }
+    W->DiagEapolSeq = w->EapolSeq;
+    W->DiagEvSeq = w->EvSeq;
+    t = (PCHAR)ExAllocatePool2(POOL_FLAG_NON_PAGED, 2048 + BWL_WIFI_CNT_MAX, BWL_POOL_TAG);
+    if (t == NULL) {
+        return;
+    }
+    now = (UCHAR *)t + 2048;
+
+    /* EAPOL, oldest first */
+    p = t;
+    left = 2048;
+    t[0] = 0;
+    last = w->EapolSeq;
+    first = last > BWL_EAPOL_LOG ? last - BWL_EAPOL_LOG + 1 : 1;
+    for (i = first; i <= last && i != 0; i++) {
+        const bwl_eapol_rec *r = &w->EapolLog[(i - 1) % BWL_EAPOL_LOG];
+        ULONG k;
+
+        (VOID)RtlStringCchPrintfExA(p, left, &p, &left, 0,
+            "%u %c p%u %02x%02x%02x%02x%02x%02x<%02x%02x%02x%02x%02x%02x len %u v%u t%u bl %u d%u ki %04x kl %u rc %x:%x kdl %u",
+            r->Seq, r->Dir ? r->Dir : '?', r->Prio, r->Da[0], r->Da[1], r->Da[2], r->Da[3], r->Da[4], r->Da[5],
+            r->Sa[0], r->Sa[1], r->Sa[2], r->Sa[3], r->Sa[4], r->Sa[5], r->FrameLen, r->Ver, r->Type, r->BodyLen,
+            r->Desc, r->KeyInfo, r->KeyLen, r->ReplayHi, r->ReplayLo, r->KeyDataLen);
+        if (r->KdShown) {
+            (VOID)RtlStringCchPrintfExA(p, left, &p, &left, 0, " kd ");
+            for (k = 0; k < r->KdShown; k++) {
+                (VOID)RtlStringCchPrintfExA(p, left, &p, &left, 0, "%02x", r->Kd[k]);
+            }
+        }
+        (VOID)RtlStringCchPrintfExA(p, left, &p, &left, 0, "\n");
+    }
+    BwlPutString(ctx, L"DiagEapol", t);
+
+    /* firmware events, oldest first */
+    p = t;
+    left = 2048;
+    t[0] = 0;
+    last = w->EvSeq;
+    first = last > BWL_EV_LOG ? last - BWL_EV_LOG + 1 : 1;
+    for (i = first; i <= last && i != 0; i++) {
+        const bwl_ev_rec *r = &w->EvLog[(i - 1) % BWL_EV_LOG];
+
+        (VOID)RtlStringCchPrintfExA(p, left, &p, &left, 0,
+            "%u ev %u st %u rs %u au %u fl %x %02x%02x%02x%02x%02x%02x\n", r->Seq, r->Type, r->Status, r->Reason,
+            r->Auth, r->Flags, r->Addr[0], r->Addr[1], r->Addr[2], r->Addr[3], r->Addr[4], r->Addr[5]);
+    }
+    BwlPutString(ctx, L"DiagEvents", t);
+
+    /* the join: what was asked, what the firmware runs with, the elements */
+    v = 0;
+    (VOID)RtlStringCchPrintfA(t, 2048, "join cs %04x ch %u band %u bssid %02x%02x%02x%02x%02x%02x",
+                              w->JoinChanspec, w->Target.Channel, w->Target.Band, w->Bssid[0], w->Bssid[1],
+                              w->Bssid[2], w->Bssid[3], w->Bssid[4], w->Bssid[5]);
+    p = t + strlen(t);
+    left = 2048 - strlen(t);
+    if (ctx->FwReady) {
+        static const char *const vars[] = { "chanspec", "wsec", "wpa_auth", "sup_wpa", "mfp", "wme", "nmode",
+                                            "vhtmode", "ampdu", "frameburst", "txchain", "rxchain" };
+
+        for (i = 0; i < sizeof(vars) / sizeof(vars[0]); i++) {
+            if (BwlFwVarInt(&ctx->Bwl, vars[i], &v) == BWL_OK) {
+                (VOID)RtlStringCchPrintfExA(p, left, &p, &left, 0, " %s %x", vars[i], v);
+            } else {
+                (VOID)RtlStringCchPrintfExA(p, left, &p, &left, 0, " %s ?", vars[i]);
+            }
+        }
+    }
+    BwlPutString(ctx, L"DiagJoin", t);
+    PutHex(ctx, L"DiagAssocReqIes", w->AssocReqIe, w->AssocReqIeLen);
+    PutHex(ctx, L"DiagAssocRspIes", w->AssocRspIe, w->AssocRspIeLen);
+    rsn = W->ConnBodyLen > 12 ? BwlFindIe(W->ConnBody + 12, W->ConnBodyLen - 12u, 48) : NULL;
+    if (rsn != NULL) {
+        PutHex(ctx, L"DiagApRsn", rsn, 2u + rsn[1]);
+    }
+    PutHex(ctx, L"DiagApBody", W->ConnBody, W->ConnBodyLen);
+
+    BwlPutBinary(ctx, L"DiagCntConnect", W->CntConnect, W->CntConnectLen);
+    BwlPutBinary(ctx, L"DiagCntDrop", W->CntDrop, W->CntDropLen);
+    PutPkt(ctx, L"DiagPktConnect", W->PktConnect);
+    PutPkt(ctx, L"DiagPktDrop", W->PktDrop);
+    CntSnapshot(W, now, &nowLen, pkt);
+    BwlPutBinary(ctx, L"DiagCntNow", now, nowLen);
+    PutPkt(ctx, L"DiagPktNow", pkt);
+    BwlRecordConsole(ctx);
+    ExFreePoolWithTag(t, BWL_POOL_TAG);
+}
+
 /* ------------------------------------------------------------- records */
 
 static VOID
@@ -264,6 +417,7 @@ PutRecords(_In_ PBWL_WIFI W)
     BwlPutULong(ctx, L"NetRxDrops", ctx->RxDrops);
     BwlNetPutCounters(ctx);
     BwlPutCounters(ctx);
+    PutDiag(W);
 }
 
 /* ---------------------------------------------------------------- scan */
@@ -732,6 +886,7 @@ TaskConnect(_In_ PBWL_WIFI W, _In_ BWL_REQ Request, _In_ const WDI_MESSAGE_HEADE
     RtlCopyMemory(W->ConnBssid, target.Bssid, 6);
     W->ConnFwSup = UseFwSup(W, &target);
     d->Wlan.RateKbps = 0;
+    CntSnapshot(W, W->CntConnect, &W->CntConnectLen, W->PktConnect);
     if (BwlConnect(d, &target, W->ConnFwSup ? W->Passphrase : NULL) != BWL_OK) {
         W->Conn.Active = FALSE;
         W->LastConnectStatus = (ULONG)STATUS_UNSUCCESSFUL;
@@ -768,12 +923,14 @@ ConnEvents(_In_ PBWL_WIFI W)
         }
     }
     if (W->Conn.Active && NowMs() - W->Conn.StartMs > W->ConnTimeoutMs) {
+        CntSnapshot(W, W->CntDrop, &W->CntDropLen, W->PktDrop);
         Leave(W, WDI_ASSOC_STATUS_ASSOC_EXCHANGE_FAILURE);
         IndicateAssociation(W, FALSE);
         ConnectFinish(W, NDIS_STATUS_FAILURE);
     }
     if (w->Events & BWL_EV_DISCONNECT) {
         w->Events &= ~BWL_EV_DISCONNECT;
+        CntSnapshot(W, W->CntDrop, &W->CntDropLen, W->PktDrop);
         BwlNetFlush(ctx);
         if (W->Conn.Active) {
             IndicateAssociation(W, FALSE);

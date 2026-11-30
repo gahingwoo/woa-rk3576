@@ -106,6 +106,12 @@ BwlEvtTxAdvance(_In_ NETPACKETQUEUE Queue)
             /* a native 802.11 data frame from Windows, to Ethernet for the firmware */
             n = fits ? Bwl80211ToEth(ctx->TxGather, len, ctx->TxEth, (u32)sizeof(ctx->TxEth)) : 0;
             prio = FramePrio(ctx->TxGather, len);
+            if (n >= 14 && ctx->TxEth[12] == 0x88 && ctx->TxEth[13] == 0x8E) {
+                /* diagnostics: the 802.11 header and LLC Windows gave its EAPOL frame */
+                ctx->TxEapolHdrLen = len < sizeof(ctx->TxEapolHdr) ? len : (ULONG)sizeof(ctx->TxEapolHdr);
+                RtlCopyMemory(ctx->TxEapolHdr, ctx->TxGather, ctx->TxEapolHdrLen);
+                ctx->TxEapolLen = len;
+            }
             if (n >= 14 && (u32)n <= BWL_FRAMEQ_MAX) {
                 BOOLEAN ok;
 
@@ -590,5 +596,15 @@ BwlNetPeerDown(_In_ PBWL_DEVICE_CONTEXT Ctx)
 VOID
 BwlNetPutCounters(_In_ PBWL_DEVICE_CONTEXT Ctx)
 {
-    UNREFERENCED_PARAMETER(Ctx);
+    CHAR t[sizeof(Ctx->TxEapolHdr) * 3 + 32];
+    PCHAR p = t;
+    size_t left = sizeof(t);
+    ULONG i;
+
+    t[0] = 0;
+    (VOID)RtlStringCchPrintfExA(p, left, &p, &left, 0, "len %lu:", Ctx->TxEapolLen);
+    for (i = 0; i < Ctx->TxEapolHdrLen; i++) {
+        (VOID)RtlStringCchPrintfExA(p, left, &p, &left, 0, " %02x", Ctx->TxEapolHdr[i]);
+    }
+    BwlPutString(Ctx, L"DiagTxEapol80211", t);
 }

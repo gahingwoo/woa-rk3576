@@ -254,6 +254,7 @@
 #define C_SET_PM                86
 #define C_GET_RSSI              127     /* struct scb_val */
 #define C_GET_BANDLIST          140
+#define C_GET_PKTCNTS           823     /* struct brcmf_pktcnt_le (diagnostics) */
 #define C_GET_VAR               262
 #define C_SET_VAR               263
 #define C_SET_WSEC_PMK          268
