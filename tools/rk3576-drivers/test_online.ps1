@@ -294,6 +294,23 @@ Check (-not (Has $r 'WOULD mark*')) 'marks nothing'
 $r = Invoke-Verify $newer $user @{}
 Check (Has $r 'service dwcmshc (dwcmshc): not installed*') 'a missing service is reported'
 
+Write-Host '--- 8b. sc qc doubles \SystemRoot\ on a boot-start driver'
+# CM5-IO, Windows 11 23H2: dwcsdhc (BOOT_START) with ImagePath
+# \SystemRoot\System32\DriverStore\... showed BINARY_PATH_NAME
+# \SystemRoot\\SystemRoot\System32\..., on the image it was pointed at.
+Reset-State 0
+$rel = 'System32\DriverStore\FileRepository\dwcmshc.inf_arm64_1111222233334444\dwcmshc.sys'
+$e = Get-Content -LiteralPath (Join-Path $stDir 'expected.json') -Raw | ConvertFrom-Json
+foreach ($x in @($e.services)) { $x.image = "\SystemRoot\$rel" }
+Write-Json $e (Join-Path $stDir 'expected.json')
+foreach ($shown in "\SystemRoot\\SystemRoot\$rel", "\SystemRoot\$rel", $rel, "$env:SystemRoot\$rel") {
+    $r = Invoke-Verify $newer $user @{ dwcmshc = $shown }
+    Check (Has $r "service dwcmshc (dwcmshc): done, BINARY_PATH_NAME $shown") "BINARY_PATH_NAME $shown is the image it was pointed at"
+    Check (-not (Has $r 'WOULD log event (WARNING):*service(s)*')) "and no warning for $shown"
+}
+$r = Invoke-Verify $newer $user @{ dwcmshc = "\SystemRoot\\SystemRoot\$($rel -replace '1111222233334444', '0000000000000000')" }
+Check (Has $r 'service dwcmshc (dwcmshc): BINARY_PATH_NAME is *wants*') 'another package folder is still reported'
+
 function Invoke-Live {
     $here = $pkg
     $src = Join-Path $pkg 'install-online.ps1'

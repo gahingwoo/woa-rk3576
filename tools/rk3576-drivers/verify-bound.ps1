@@ -172,11 +172,28 @@ function Get-BinaryPath([string]$name) {
     finally { $k.Close(); $base.Close() }
 }
 
+# An ImagePath or BINARY_PATH_NAME relative to the Windows folder, without
+# quotes, \??\ and the \SystemRoot\ prefix, for comparing two of them. sc
+# qc puts \SystemRoot\ in front of a boot-start driver's ImagePath that
+# already has it: 2026-11-30, CM5-IO, Windows 11 23H2, dwcsdhc (BOOT_START)
+# with ImagePath \SystemRoot\System32\DriverStore\...\dwcsdhc.sys showed
+# BINARY_PATH_NAME \SystemRoot\\SystemRoot\System32\..., while the loader
+# had loaded that file. A relative ImagePath (System32\...) is the same file.
+function Get-ImageRel([string]$image) {
+    $p = $image.Trim().Trim('"')
+    if ($p.StartsWith('\??\')) { $p = $p.Substring(4) }
+    $win = $env:SystemRoot.TrimEnd('\') + '\'
+    do {
+        $q = $p
+        $p = $p -replace '^\\SystemRoot\\', '' -replace '^%SystemRoot%\\', ''
+        if ($p.StartsWith($win, [StringComparison]::OrdinalIgnoreCase)) { $p = $p.Substring($win.Length) }
+    } while ($p -ne $q)
+    $p
+}
+
 # The file an ImagePath names (\SystemRoot\System32\... through $Sys).
 function Resolve-ImageFile([string]$image) {
-    $p = $image.Trim('"')
-    if ($p.StartsWith('\??\')) { $p = $p.Substring(4) }
-    $p = $p -replace '^\\SystemRoot\\', '' -replace '^%SystemRoot%\\', ''
+    $p = Get-ImageRel $image
     if ($p -match '^System32\\(.*)$') { return (Join-Path $Sys $Matches[1]) }
     if ($p -notmatch '^[A-Za-z]:\\|^\\\\') { return (Join-Path $env:SystemRoot $p) }
     $p
@@ -260,7 +277,7 @@ try {
         $now = Get-BinaryPath $sv.service
         $tag = "service $($sv.service) ($($sv.dir))"
         if (-not $now) { Say "${tag}: not installed; wants $($sv.image)"; $svcBad += $sv.service; continue }
-        if ($now -ine $sv.image) { Say "${tag}: BINARY_PATH_NAME is $now, wants $($sv.image) (the $($sv.inf) $($sv.date),$($sv.version) package); not changed here, install.cmd /online sets it again"; $svcBad += $sv.service; continue }
+        if ((Get-ImageRel $now) -ine (Get-ImageRel $sv.image)) { Say "${tag}: BINARY_PATH_NAME is $now, wants $($sv.image) (the $($sv.inf) $($sv.date),$($sv.version) package); not changed here, install.cmd /online sets it again"; $svcBad += $sv.service; continue }
         if (-not $sim -and -not (Test-Path -LiteralPath (Resolve-ImageFile $now))) { Say "${tag}: BINARY_PATH_NAME $now, but there is no such file"; $svcBad += $sv.service; continue }
         Say "${tag}: done, BINARY_PATH_NAME $now"
     }
