@@ -184,13 +184,14 @@ uses the same one.
 | 0 to 2 | as above (W3) |
 | 3 | + `event_msgs`, `mpc` 0, PM off, `roam_off` 1, infrastructure, optional `Country`, `C_UP`; then a WiFiCx device: escan for scans, `C_SET_SSID` (BSSID and channel) for open and WPA2-PSK/CCMP networks, keys with `wsec_key`, data frames over SDPCM channel 2 (BCDC), firmware events for scan results and link up/down, link rate and RSSI every 5 s |
 
-- Needs `bcmwlwifi.inf` (Class Net) and function 1. Function 2 and 3
-  devices bind the same INF and stay idle; under `bcmwlsdio.inf` Stage 3
-  runs as 2. Stage is read when the device starts.
-- Both INFs set Stage 0 on a new install and keep an existing value:
-  installing the Wi-Fi INF does nothing until Stage is raised by hand,
-  because the SDIO path is new on the board and a bad start costs a
-  rescue boot.
+- Needs `bcmwlwifi.inf` (Class Net), which binds function 1 only
+  (`...&FN_1`, as `bcmwlwdi.inf`); functions 2 and 3 stay without a
+  driver. Under `bcmwlsdio.inf` Stage 3 runs as 2. Stage is read when the
+  device starts.
+- `bcmwlwifi.inf` writes Stage 3 on every install (the driver package's
+  `bcmwlwifi` folder, Windows 11 builds 22000 to 26099); `bcmwlsdio.inf`
+  sets 0 on a new install and keeps an existing value. Both INFs start at
+  build 22000: the binary binds WiFiCx, which Windows 10 does not have.
 - WPA2: Windows' supplicant by default (`sup_wpa` 0, EAPOL as data frames,
   keys from `SET_ADD_CIPHER_KEYS`). WiFiCx never gives the driver the
   passphrase, so the firmware's supplicant (`sup_wpa` 1, `C_SET_WSEC_PMK`,
@@ -225,7 +226,7 @@ Written by the driver:
 
 | Value | |
 |---|---|
-| `LastStep`, `PrevStep`, `StepSeq` | the bring-up step, flushed at each step |
+| `LastStep`, `PrevStep`, `StepSeq` | the bring-up step, flushed at each step in stages 0 to 2 (stage 3: lazy flush) |
 | `FwState` | `stage 0: ...`, `identified`, `downloaded`, `started`, `running`, or `failed: <step> (<error>)` |
 | `LastError`, `ErrorDetail` | the core's error code (-1 I/O, -2 timeout, -3 not the expected chip, -4 bad file or frame, -5 no space, -6 verify, -7 firmware error, -8 state, -9 no credit) and a step-specific word (an address, a register value) |
 | `SdOpenStatus`, `FunctionNumber`, `FunctionNumberStatus`, `BusDriverVersion`, `BusWidth`, `BusClock`, `HostBlockLength`, `FunctionBlockLength`, `SetBlockLengthStatus` | what sdbus reports |

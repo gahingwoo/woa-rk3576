@@ -65,7 +65,9 @@ EXTERN_C NTSTATUS BwlTalAlloc(_In_ PBWL_DEVICE_CONTEXT Ctx, _In_ NDIS_HANDLE Ada
 
 /* ------------------------------------------------------------ records */
 
-/* Before a device exists: one value in Services\bcmwlwdi\Parameters, flushed. */
+/* Before a device exists: one value in Services\bcmwlwdi\Parameters. Not
+ * flushed: DriverEntry and the adapter allocation run on the PnP worker with
+ * the device tree lock held (driver.c, EarlyCrumb). */
 static VOID
 ParamCrumb(_In_ PCWSTR Name, _In_opt_ PCWSTR Text, _In_ ULONG Value)
 {
@@ -87,7 +89,6 @@ ParamCrumb(_In_ PCWSTR Name, _In_opt_ PCWSTR Text, _In_ ULONG Value)
     } else {
         (VOID)ZwSetValueKey(key, &n, 0, REG_DWORD, &Value, sizeof(Value));
     }
-    (VOID)ZwFlushKey(key);
     ZwClose(key);
 }
 

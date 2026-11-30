@@ -6,15 +6,17 @@
 ; supplicant, its profiles. Stage 3 of docs/dev/wifi.md.
 ;
 ; Same binary and service as bcmwlsdio.inf (the bring-up, Class System).
-; Install one of the two: they bind the same IDs. The driver becomes a
-; Wi-Fi adapter only on SDIO function 1 and only with Stage 3 in that
-; device's Device Parameters; Stage is kept across driver changes and is 0
-; on a new install, so this INF alone touches nothing. The function 2 and
-; 3 devices bind here too and stay idle.
+; Install one of the two. This one binds SDIO function 1 only, as
+; bcmwlwdi.inf does on Windows 10; the card's functions 2 and 3 stay
+; without a driver. It sets Stage 3 on every install, so the adapter comes
+; up without a hand-set value; a lower Stage set by hand for a test lasts
+; until the next driver install.
 ;
-; Target: Windows 11 on ARM64, 22H2/23H2 (build 22621/22631: WiFiCx 1.0,
-; NetAdapterCx 2.2, KMDF 1.33). The firmware files are not part of this
-; package; see README.md and install-firmware.ps1.
+; Target: Windows 11 on ARM64 up to 23H2 (models from build 22000; aimed
+; at 22621/22631, which have WiFiCx 1.0, NetAdapterCx 2.1, KMDF 1.33).
+; Windows 10 takes bcmwlwdi.inf; this binary binds WiFiCx and cannot load
+; there. The firmware files are not part of this package; see README.md
+; and install-firmware.ps1.
 ;
 ; Copyright (c) 2026 Ga Hing Woo <gahing@gahingwoo.com>
 ; SPDX-License-Identifier: GPL-2.0-only
@@ -40,13 +42,13 @@ bcmwlsdio.sys = 1
 bwlsdflt.sys  = 1
 
 [Manufacturer]
-%ProviderName% = Standard,NTARM64.10.0...16299
+%ProviderName% = Standard,NTARM64.10.0...22000
 
-[Standard.NTARM64.10.0...16299]
-%BCMWL.DeviceDesc% = BCMWL_Inst,SD\VID_02D0&PID_A9BF
-%BCMWL.DeviceDesc% = BCMWL_Inst,SD\VID_02D0&PID_4345
-%BCMWL.43752Desc%  = BCMWL_Inst,SD\VID_02D0&PID_AAE8
-%BCMWL.43752Desc%  = BCMWL_Inst,SD\VID_02D0&PID_AAE7
+[Standard.NTARM64.10.0...22000]
+%BCMWL.DeviceDesc% = BCMWL_Inst,SD\VID_02D0&PID_A9BF&FN_1
+%BCMWL.DeviceDesc% = BCMWL_Inst,SD\VID_02D0&PID_4345&FN_1
+%BCMWL.43752Desc%  = BCMWL_Inst,SD\VID_02D0&PID_AAE8&FN_1
+%BCMWL.43752Desc%  = BCMWL_Inst,SD\VID_02D0&PID_AAE7&FN_1
 
 [BCMWL_Inst.NT]
 CopyFiles           = BCMWL_CopyFiles
@@ -80,9 +82,11 @@ AddReg = BCMWL_Inst.NT.HW.AddReg
 [BCMWL_Inst.NT.HW.AddReg]
 ; Device Parameters. FLG_ADDREG_NOCLOBBER (0x2) keeps a value already set
 ; on the board across driver changes.
-; Stage: 0 open the SD bus interface only, 1 also identify the chip, 2 also
-; download and start the firmware, 3 also the Wi-Fi adapter (function 1).
-HKR,,"Stage",0x00010003,0
+; Stage: 3 is the Wi-Fi adapter; 0..2 stop the bring-up early (Windows
+; then gets no adapter, and FwState says where it stopped). Written on every
+; install (no NOCLOBBER): a Stage left by the bring-up INF must not keep the
+; adapter off.
+HKR,,"Stage",0x00010001,3
 HKR,,"MaxBlocks",0x00010003,32
 HKR,,"F2BlockMode",0x00010003,0
 HKR,,"Verify",0x00010003,1

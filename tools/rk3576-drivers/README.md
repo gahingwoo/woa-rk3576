@@ -25,9 +25,9 @@ has the untested build of `main`).
   offline, the SYSTEM task online), see
   [its README](../../drivers/storage/rk3xnvme/README.md). A tool that runs
   DISM itself instead of `install.cmd` runs `win10-nvme.cmd W:\` after it.
-- TaishanPi 3M and CM5-IO on Windows 10 only: Wi-Fi (`bcmwlwdi`, with its
-  lower filter `bwlsdflt.sys`). Windows 11 gets no Wi-Fi driver from the
-  package yet.
+- TaishanPi 3M and CM5-IO: Wi-Fi, with the lower filter `bwlsdflt.sys`:
+  `bcmwlwdi` (WDI) on Windows 10, `bcmwlwifi` (WiFiCx) on Windows 11 up to
+  23H2.
 - TaishanPi 3M and CM5-IO: Bluetooth (`bcm4345bt`).
 
 Windows 10 (19041 to 19045) and Windows 11 get the drivers for their
@@ -80,7 +80,7 @@ package. `install-firmware.ps1` downloads it from pinned commits, checks its
 SHA-256 and writes it to `System32\drivers\brcm`; files already there are
 kept. It also fetches the Bluetooth patchram (`BCM4345C5.hcd`,
 `BCM4362A2.hcd`); without it the controller runs its ROM firmware.
-`install.cmd` runs it when it installs `bcmwlwdi` or `bcm4345bt`: online always,
+`install.cmd` runs it when it installs `bcmwlwdi`, `bcmwlwifi` or `bcm4345bt`: online always,
 offline when PowerShell and a network are there (a plain WinPE has neither).
 Otherwise run it after the first boot, as administrator, then restart:
 
@@ -90,7 +90,7 @@ Otherwise run it after the first boot, as administrator, then restart:
 Windows PowerShell is x86 on Windows 10 on Arm; the script then writes
 through `Sysnative`, so the files reach the real `System32`.
 
-A copy is in `drivers\bcmwlwdi` too, for tools that stage only the driver
+A copy is in `drivers\bcmwlwdi` and `drivers\bcmwlwifi` too, for tools that stage only the driver
 folders (Maskrom Studio's first boot runs it from there). The INF does not
 list it, so the catalog and DISM or pnputil ignore it.
 

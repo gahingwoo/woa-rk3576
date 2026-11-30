@@ -26,6 +26,7 @@ NULLS = ('malivop', 'rk3576-null')
 # Every board needs these; the 2026-11-26 ROCK 4D run had no audio because a
 # fallback dropped it silently.
 WIFI_INF = os.path.join(HERE, '..', '..', 'drivers', 'net', 'bcmwlsdio', 'bcmwlwdi.inf')
+WIFI11_INF = os.path.join(HERE, '..', '..', 'drivers', 'net', 'bcmwlsdio', 'bcmwlwifi.inf')
 FIRMWARE = os.path.join(HERE, '..', '..', 'drivers', 'net', 'bcmwlsdio', 'install-firmware.ps1')
 EVERY_BOARD = ('dwcsdhc', 'dwcmshc', 'dwc_eqos', 'maliwddm', 'vdpu383',
                'rk3xi2sbus', 'csaudiork3x', 'es8323', 'rk3576-null')
@@ -55,13 +56,21 @@ def make_inputs(top, skip_sys=None, skip_gpu_file=None, skip_filter=False):
             touch(os.path.join(p, d + '.inf'))
             touch(os.path.join(p, d + '.cat'))
             touch(os.path.join(p, d + '.pdb'))  # must stay out
-            if d not in NULLS and d != skip_sys:
+            if d not in NULLS and d != skip_sys and d != 'bcmwlwifi':
                 touch(os.path.join(p, d + '.sys'))
     # bcmwlwdi as build-woa.ps1 leaves it: the real INF (KMDF 1.31, lists
     # bwlsdflt.sys) and the lower filter next to the miniport.
     p = os.path.join(woa, 'woa-drivers', 'bcmwlwdi')
     with open(WIFI_INF, 'rb') as f:
         touch(os.path.join(p, 'bcmwlwdi.inf'), f.read())
+    if not skip_filter:
+        touch(os.path.join(p, 'bwlsdflt.sys'))
+    # bcmwlwifi likewise: the WiFiCx INF, bcmwlsdio.sys (the binary keeps
+    # its name) and the filter
+    p = os.path.join(woa, 'woa-drivers', 'bcmwlwifi')
+    with open(WIFI11_INF, 'rb') as f:
+        touch(os.path.join(p, 'bcmwlwifi.inf'), f.read())
+    touch(os.path.join(p, 'bcmwlsdio.sys'))
     if not skip_filter:
         touch(os.path.join(p, 'bwlsdflt.sys'))
     touch(os.path.join(woa, 'woa-drivers', 'signer.cer'))
@@ -80,7 +89,7 @@ def make_inputs(top, skip_sys=None, skip_gpu_file=None, skip_filter=False):
     return woa, gpu, npu
 
 
-def run(top, woa, gpu, npu, table=TABLE, driver_files=('bcmwlwdi=' + FIRMWARE,)):
+def run(top, woa, gpu, npu, table=TABLE, driver_files=('bcmwlwdi=' + FIRMWARE, 'bcmwlwifi=' + FIRMWARE)):
     out = os.path.join(top, 'out')
     cmd = [sys.executable, '-I', ASSEMBLE, '--table', table,
            '--install', os.path.join(HERE, 'install.cmd'),
@@ -148,8 +157,9 @@ class Assemble(unittest.TestCase):
 
     def test_win10_lists(self):
         # The real table: Windows 10 takes dwc_eqos10 for dwc_eqos and adds
-        # rk3xnvme (CM5-IO, ROCK 4D) and bcmwlwdi (TaishanPi 3M, CM5-IO);
-        # nothing else differs and nothing is skipped on either.
+        # rk3xnvme (CM5-IO, ROCK 4D) and bcmwlwdi (TaishanPi 3M, CM5-IO) and
+        # drops bcmwlwifi (the same boards' Windows 11 Wi-Fi); nothing else
+        # differs and nothing is skipped on either.
         with tempfile.TemporaryDirectory() as top:
             r, out = run(top, *make_inputs(top))
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -164,7 +174,9 @@ class Assemble(unittest.TestCase):
                     self.assertNotIn('bcmwlwdi', w11, b + kind)
                     wifi = kind == '' and b in ('tspi3m', 'cm5io')
                     self.assertEqual('bcmwlwdi' in w10, wifi, b + kind)
-                    self.assertEqual([d for d in w11 if d != 'dwc_eqos'],
+                    self.assertEqual('bcmwlwifi' in w11, wifi, b + kind)
+                    self.assertNotIn('bcmwlwifi', w10, b + kind)
+                    self.assertEqual([d for d in w11 if d not in ('dwc_eqos', 'bcmwlwifi')],
                                      [d for d in w10 if d not in ('dwc_eqos10', 'rk3xnvme', 'bcmwlwdi')], b + kind)
                     if not kind:
                         self.assertIn('dwc_eqos', w11)
@@ -179,6 +191,7 @@ class Assemble(unittest.TestCase):
                     self.assertIn(['rk3xnvme', '19041', '21999'], by)
                 if b in ('tspi3m', 'cm5io'):
                     self.assertIn(['bcmwlwdi', '19041', '21999'], by)
+                    self.assertIn(['bcmwlwifi', '22000', '26099'], by)
             self.assertEqual(lines(os.path.join(bd, 'win10-skipped.txt')), [])
             self.assertEqual(lines(os.path.join(bd, 'skipped.txt')), [])
 
@@ -265,6 +278,13 @@ class Assemble(unittest.TestCase):
                 m = {d['dir']: d for d in json.load(f)['drivers']}
             self.assertEqual(m['bcmwlwdi']['builds'], [19041, 21999])
             self.assertEqual(m['bcmwlwdi']['default'], ['tspi3m', 'cm5io'])
+            # bcmwlwifi: the WiFiCx INF alone (not the bring-up bcmwlsdio.inf)
+            got = sorted(os.listdir(os.path.join(root, 'drivers', 'bcmwlwifi')))
+            self.assertEqual(got, ['bcmwlsdio.sys', 'bcmwlwifi.cat', 'bcmwlwifi.inf', 'bwlsdflt.sys', 'install-firmware.ps1'])
+            self.assertTrue(any(l.endswith('  drivers/bcmwlwifi/install-firmware.ps1') for l in sums))
+            self.assertEqual(m['bcmwlwifi']['builds'], [22000, 26099])
+            self.assertEqual(m['bcmwlwifi']['default'], ['tspi3m', 'cm5io'])
+            self.assertEqual(m['bcmwlwifi']['infs'], ['bcmwlwifi.inf'])
 
     def test_driver_file_needs_a_table_dir(self):
         with tempfile.TemporaryDirectory() as top:
@@ -277,6 +297,7 @@ class Assemble(unittest.TestCase):
             r, _ = run(top, *make_inputs(top, skip_filter=True))
             self.assertNotEqual(r.returncode, 0)
             self.assertIn('bcmwlwdi: bcmwlwdi.inf lists bwlsdflt.sys', r.stdout)
+            self.assertIn('bcmwlwifi: bcmwlwifi.inf lists bwlsdflt.sys', r.stdout)
 
     def test_missing_sys_fails(self):
         with tempfile.TemporaryDirectory() as top:

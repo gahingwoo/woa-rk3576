@@ -5,7 +5,8 @@
 ; it identifies the chip and starts its firmware, and has no network
 ; interface yet.
 ;
-; Target: Windows on ARM64. Binds the SDIO card that sdbus.sys enumerates
+; Target: Windows 11 on ARM64 (build 22000 and later: the binary binds
+; WiFiCx and NetAdapterCx, which Windows 10 does not have). Binds the SDIO card that sdbus.sys enumerates
 ; under the SDIO controller (ACPI\RKCPFE2D, driven by dwcmshc). The
 ; firmware (edk2-rk3576) declares that controller only when "SDIO Wi-Fi
 ; (experimental)" is on in its setup.
@@ -46,9 +47,9 @@ bcmwlsdio.sys = 1
 bwlsdflt.sys  = 1
 
 [Manufacturer]
-%ProviderName% = Standard,NTARM64.10.0...16299
+%ProviderName% = Standard,NTARM64.10.0...22000
 
-[Standard.NTARM64.10.0...16299]
+[Standard.NTARM64.10.0...22000]
 %BCMWLSDIO.DeviceDesc% = BCMWLSDIO_Inst,SD\VID_02D0&PID_A9BF
 %BCMWLSDIO.DeviceDesc% = BCMWLSDIO_Inst,SD\VID_02D0&PID_4345
 %BCMWLSDIO.43752Desc% = BCMWLSDIO_Inst,SD\VID_02D0&PID_AAE8

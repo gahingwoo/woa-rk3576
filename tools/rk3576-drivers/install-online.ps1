@@ -18,10 +18,10 @@
 #    On Windows 10 the same task also removes stornvme.inf from the
 #    DriverDatabase entry for PCI\CC_010802 when rk3xnvme is in the list,
 #    so the NVMe controller takes rk3xnvme (see rk3xnvme's README).
-# 3a. Wi-Fi on Windows 10 (bcmwlwdi in the list) or Bluetooth (bcm4345bt):
-#    runs install-firmware.ps1 -Chip 43456 (TaishanPi 3M) or 43752 (CM5-IO)
-#    in a native PowerShell, once. It fetches the Wi-Fi files and the
-#    Bluetooth patchram.
+# 3a. Wi-Fi (bcmwlwdi on Windows 10, bcmwlwifi on Windows 11 up to 23H2)
+#    or Bluetooth (bcm4345bt) in the list: runs install-firmware.ps1
+#    -Chip 43456 (TaishanPi 3M) or 43752 (CM5-IO) in a native PowerShell,
+#    once. It fetches the Wi-Fi files and the Bluetooth patchram.
 #    The firmware is not redistributable, so it is not in the package: the
 #    script downloads it from pinned commits, checks its SHA-256 and keeps
 #    files already in place. Without a network it says how to run it later;
@@ -96,6 +96,7 @@ $UnmapOnWin10 = @{
 $WifiFirmware = @{
     'bcmwlwdi' = @{ 'tspi3m' = '43456'; 'cm5io' = '43752' }
     'bcm4345bt' = @{ 'tspi3m' = '43456'; 'cm5io' = '43752' }
+    'bcmwlwifi' = @{ 'tspi3m' = '43456'; 'cm5io' = '43752' }
 }
 $MarkOnlyIfNoDriver = @{
     'dwc_eqos' = 'network adapter with a driver: staged only, so a remote session keeps its connection'
@@ -323,10 +324,10 @@ foreach ($d in $dirs) {
 }
 
 # The firmware, before the restart that starts the drivers: once per chip
-# (bcmwlwdi and bcm4345bt on one board need the same run).
+# (a Wi-Fi driver and bcm4345bt on one board need the same run).
 $firmware = @()
 $fwChips = @{}
-foreach ($d in @('bcmwlwdi', 'bcm4345bt')) {
+foreach ($d in @('bcmwlwdi', 'bcmwlwifi', 'bcm4345bt')) {
     if (($dirs -contains $d) -and $WifiFirmware[$d].ContainsKey($Board)) {
         $c = $WifiFirmware[$d][$Board]
         if (-not $fwChips.ContainsKey($c)) { $fwChips[$c] = 1; $firmware += "$d $c" }

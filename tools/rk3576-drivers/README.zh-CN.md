@@ -19,8 +19,8 @@ Maskrom Studio 按所选的板子安装它。从 [0.6.0 正式版](https://githu
   装到 Windows 10 时还会从 `PCI\CC_010802` 的 DriverDatabase 条目中删去 `stornvme.inf`
   （离线用 `win10-nvme.cmd W:\`，在线由 SYSTEM 任务完成），见[它的 README](../../drivers/storage/rk3xnvme/README.md)。
   自己调用 DISM 而不用 `install.cmd` 的工具，要在 DISM 之后运行 `win10-nvme.cmd W:\`。
-- 仅 Windows 10 上的泰山派 3M 和 CM5-IO：Wi-Fi（`bcmwlwdi`，带下层过滤驱动 `bwlsdflt.sys`）。
-  Windows 11 暂时不从驱动包获得 Wi-Fi 驱动。
+- 泰山派 3M 和 CM5-IO：Wi-Fi，带下层过滤驱动 `bwlsdflt.sys`：Windows 10 上是 `bcmwlwdi`（WDI），
+  Windows 11（到 23H2）上是 `bcmwlwifi`（WiFiCx）。
 - 泰山派 3M 和 CM5-IO：蓝牙（`bcm4345bt`）。
 
 Windows 10（19041 到 19045）和 Windows 11 各装适合自己版本号的驱动：Windows 10 上以太网用
@@ -59,7 +59,7 @@ Windows 10（19041 到 19045）和 Windows 11 各装适合自己版本号的驱�
 
 Broadcom 固件不允许再分发，所以不在驱动包里。`install-firmware.ps1` 从固定的提交下载它，校验 SHA-256，
 写到 `System32\drivers\brcm`；已经在位的文件保持不动。它也下载蓝牙 patchram（`BCM4345C5.hcd`、`BCM4362A2.hcd`）；
-没有它，控制器跑 ROM 固件。`install.cmd` 安装 `bcmwlwdi` 或 `bcm4345bt` 时会运行它：
+没有它，控制器跑 ROM 固件。`install.cmd` 安装 `bcmwlwdi`、`bcmwlwifi` 或 `bcm4345bt` 时会运行它：
 在线安装总会运行，离线安装要有 PowerShell 和网络（普通 WinPE 两样都没有）。否则在第一次启动后用管理员身份运行，然后重启：
 
     powershell -ExecutionPolicy Bypass -File install-firmware.ps1 -Chip 43456   （泰山派 3M）
@@ -67,7 +67,7 @@ Broadcom 固件不允许再分发，所以不在驱动包里。`install-firmware
 
 Windows 10 on Arm 的 Windows PowerShell 是 x86 程序；这时脚本经 `Sysnative` 写入，文件会到真正的 `System32`。
 
-`drivers\bcmwlwdi` 里也有一份，给只暂存驱动文件夹的工具用（Maskrom Studio 的首次启动从那里运行它）。INF 没有列出它，所以目录文件、DISM 和 pnputil 都不管它。
+`drivers\bcmwlwdi` 和 `drivers\bcmwlwifi` 里也各有一份，给只暂存驱动文件夹的工具用（Maskrom Studio 的首次启动从那里运行它）。INF 没有列出它，所以目录文件、DISM 和 pnputil 都不管它。
 
 ## Windows 10 上板检查（ROCK 4D）
 

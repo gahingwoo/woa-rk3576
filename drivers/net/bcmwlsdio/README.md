@@ -25,9 +25,10 @@ Stage 3 makes it a WiFiCx 1.0 Wi-Fi adapter (scan, connect, data) and
 ## Stages
 
 Under the device's `Device Parameters` key, `Stage` (DWORD) decides how far
-the driver goes. Both INFs set 0 on a new install and keep a value that is
-already there. Two INFs, one binary: `bcmwlsdio.inf` (Class System, the
-bring-up) and `bcmwlwifi.inf` (Class Net, the Wi-Fi adapter). Install one.
+the driver goes. Two INFs, one binary, Windows 11 only: `bcmwlsdio.inf`
+(Class System, the bring-up) sets 0 on a new install and keeps a value
+already there; `bcmwlwifi.inf` (Class Net, the Wi-Fi adapter, function 1
+only; the one the driver package ships) sets 3 on every install. Install one.
 
 | Stage | Does |
 |---|---|
@@ -36,9 +37,11 @@ bring-up) and `bcmwlwifi.inf` (Class Net, the Wi-Fi adapter). Install one.
 | 2 | also writes the firmware and NVRAM to RAM, verifies them, starts the CPU, waits for function 2, loads the CLM blob and asks for `ver` |
 | 3 | also sets up the firmware's station and becomes a WiFiCx Wi-Fi adapter: needs `bcmwlwifi.inf`, function 1 only; read when the device starts |
 
-The driver writes what it found next to `Stage` and flushes it (`LastStep`,
-`FwState`, `ChipId`, `FwVersion`, `FwConsole` and more; the full list is
-in docs/dev/wifi.md). Read it with:
+The driver writes what it found next to `Stage` (`LastStep`, `FwState`,
+`ChipId`, `FwVersion`, `FwConsole` and more; the full list is in
+docs/dev/wifi.md). Stages 0 to 2 flush it at each step. Stage 3 runs in the
+device start, where PnP holds its lock, so it leaves the write to the
+registry's lazy flush. Read it with:
 
 ```powershell
 $d = Get-PnpDevice -PresentOnly | Where-Object InstanceId -like 'SD\VID_02D0*'

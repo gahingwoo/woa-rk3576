@@ -20,7 +20,8 @@ rem build are installed: a Windows 10 build of a driver (dwc_eqos10) on
 rem Windows 10, its Windows 11 build (dwc_eqos) from 22000. boards\skipped.txt
 rem names what has no build for the target yet, and this says so.
 rem
-rem Wi-Fi on Windows 10 (bcmwlwdi in the selection, TaishanPi 3M and CM5-IO)
+rem Wi-Fi (bcmwlwdi on Windows 10, bcmwlwifi on Windows 11 up to 23H2, in the
+rem selection; TaishanPi 3M and CM5-IO)
 rem needs Broadcom firmware this package cannot carry: install-firmware.ps1
 rem downloads it (pinned, SHA-256 checked) into the target's
 rem System32\drivers\brcm, -Chip 43456 or 43752. /online runs it from
@@ -89,10 +90,10 @@ rem rk3xnvme in the selection (Windows 10): win10-nvme.cmd keeps stornvme off
 rem the NVMe controller, where it faults (bugcheck 0x7E).
 set NV=
 for %%L in (%LISTS%) do findstr /x /i "rk3xnvme" %%L >nul 2>&1 && set NV=1
-rem bcmwlwdi or bcm4345bt in the selection: the module's firmware, Wi-Fi
-rem files and Bluetooth patchram (see the top).
+rem bcmwlwdi, bcmwlwifi or bcm4345bt in the selection: the module's firmware,
+rem Wi-Fi files and Bluetooth patchram (see the top).
 set WIFI=
-for %%L in (%LISTS%) do findstr /x /i "bcmwlwdi bcm4345bt" %%L >nul 2>&1 && set WIFI=1
+for %%L in (%LISTS%) do findstr /x /i "bcmwlwdi bcmwlwifi bcm4345bt" %%L >nul 2>&1 && set WIFI=1
 if exist "%SEL%" del "%SEL%" >nul 2>&1
 if not "%E%"=="0" exit /b 1
 if defined NV (

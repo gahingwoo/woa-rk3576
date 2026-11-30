@@ -20,7 +20,8 @@
  * there is no interrupt, the card is polled at PASSIVE_LEVEL.
  *
  * Everything is reported under the device's registry key (Device
- * Parameters) and flushed; docs/dev/wifi.md lists the values.
+ * Parameters); docs/dev/wifi.md lists the values. Nothing is flushed from
+ * DriverEntry, DeviceAdd or a PnP callback (see FlushThread in bcmwlsdio.h).
  *
  * Copyright (c) 2026 Ga Hing Woo <gahing@gahingwoo.com>
  * SPDX-License-Identifier: GPL-2.0-only
@@ -55,7 +56,9 @@ BwlEvtBringUp(_In_ WDFWORKITEM WorkItem)
 
     /* 1 ms timer resolution while polling; restored when done. */
     (VOID)ExSetTimerResolution(10000, TRUE);
+    ctx->FlushThread = KeGetCurrentThread();    /* a worker thread: no PnP lock held */
     (VOID)BwlBringUp(ctx);
+    ctx->FlushThread = NULL;
     (VOID)ExSetTimerResolution(0, FALSE);
 }
 
@@ -248,8 +251,12 @@ ReadStage(_In_ PWDFDEVICE_INIT DeviceInit)
 /*
  * Early breadcrumbs: before the device exists there is no Device
  * Parameters key, so DriverEntry and DeviceAdd append to EarlyTrace in the
- * service's Parameters key, flushed at each step, so that a bugcheck
- * leaves them readable:
+ * service's Parameters key. Not flushed: DriverEntry and DeviceAdd run on
+ * the PnP worker with the device tree lock held, and a ZwFlushKey there
+ * stopped the CM5-IO's Windows 11 boot (the SYSTEM hive's log write had
+ * not completed three minutes later, with the lock still held). The lazy
+ * flush writes them within seconds, so a hang still leaves them readable;
+ * a bugcheck in the first seconds may not:
  *   reg query HKLM\SYSTEM\CurrentControlSet\Services\bcmwlsdio\Parameters
  * DriverEntry starts it afresh each boot.
  */
@@ -291,7 +298,6 @@ EarlyCrumb(_In_ PCSTR Step)
         if (NT_SUCCESS(ZwCreateKey(&key, KEY_WRITE, &oa, 0, NULL, REG_OPTION_NON_VOLATILE, NULL))) {
             RtlInitUnicodeString(&name, L"EarlyTrace");
             (VOID)ZwSetValueKey(key, &name, 0, REG_SZ, w, (g_EarlyLen + 1) * sizeof(WCHAR));
-            (VOID)ZwFlushKey(key);
             ZwClose(key);
         }
         ExFreePoolWithTag(w, BWL_POOL_TAG);
@@ -539,7 +545,6 @@ PreCrumb(_In_ PUNICODE_STRING RegistryPath, _In_opt_ PCWSTR Text, _In_ ULONG Sta
     }
     RtlInitUnicodeString(&n, L"PreEntryStatus");
     (VOID)ZwSetValueKey(key, &n, 0, REG_DWORD, &Status, sizeof(Status));
-    (VOID)ZwFlushKey(key);
     ZwClose(key);
 }
 
