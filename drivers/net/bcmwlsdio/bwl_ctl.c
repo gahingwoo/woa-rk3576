@@ -376,6 +376,9 @@ BwlTxEth(bwl_dev *Dev, const u8 *Eth, u32 Len, unsigned Prio)
         }
         return BWL_E_CREDIT;
     }
+    if ((Dev->Wlan.Tweak & 4u) && BwlGetBe16(Eth + 12) == ETHERTYPE_EAPOL) {
+        Prio = 7;                       /* experiment: EAPOL as voice */
+    }
     /* BCDC data header: version, 802.1D priority, interface 0, no data offset */
     b[BWL_SDPCM_HDR + 0] = (u8)BCDC_FLAG_VER(BCDC_PROTO_VER);
     b[BWL_SDPCM_HDR + 1] = (u8)(Prio & 7);

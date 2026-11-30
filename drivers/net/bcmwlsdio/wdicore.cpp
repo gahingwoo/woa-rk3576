@@ -366,6 +366,9 @@ PutDiag(_In_ PBWL_WIFI W)
     }
     BwlPutString(ctx, L"DiagJoin", t);
     BwlPutString(ctx, L"DiagJoinAssoc", W->JoinDiag);
+    (VOID)RtlStringCchPrintfA(t, 2048, "tweak %x applied %x bw_cap %d vhtmode %d up %d", w->Tweak, w->TweakApplied,
+                              w->TweakSt[0], w->TweakSt[1], w->TweakSt[2]);
+    BwlPutString(ctx, L"DiagTweak", t);
     PutHex(ctx, L"DiagAssocReqIes", w->AssocReqIe, w->AssocReqIeLen);
     PutHex(ctx, L"DiagAssocRspIes", w->AssocRspIe, w->AssocRspIeLen);
     rsn = W->ConnBodyLen > 12 ? BwlFindIe(W->ConnBody + 12, W->ConnBodyLen - 12u, 48) : NULL;
@@ -916,6 +919,7 @@ TaskConnect(_In_ PBWL_WIFI W, _In_ BWL_REQ Request, _In_ const WDI_MESSAGE_HEADE
     W->ConnFwSup = UseFwSup(W, &target);
     d->Wlan.RateKbps = 0;
     CntSnapshot(W, W->CntConnect, &W->CntConnectLen, W->PktConnect);
+    d->Wlan.Tweak = BwlGetULong(W->Ctx, L"Diag5g", 0);
     if (BwlConnect(d, &target, W->ConnFwSup ? W->Passphrase : NULL) != BWL_OK) {
         W->Conn.Active = FALSE;
         W->LastConnectStatus = (ULONG)STATUS_UNSUCCESSFUL;

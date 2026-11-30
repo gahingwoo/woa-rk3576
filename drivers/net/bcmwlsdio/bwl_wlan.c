@@ -341,6 +341,19 @@ BwlConnect(bwl_dev *Dev, const bwl_bss *Bss, const char *Passphrase)
     w->Events &= ~(BWL_EV_ASSOC | BWL_EV_KEYED | BWL_EV_DISCONNECT);
     w->JoinFlags = 0;
 
+    /* experiments that need the radio down: only on a change */
+    if ((w->Tweak & 3u) != (w->TweakApplied & 3u)) {
+        u8 bw[8];
+
+        (void)SetInt(Dev, C_DOWN, 1);
+        BwlPutLe32(bw, 1);                                  /* WLC_BAND_5G */
+        BwlPutLe32(bw + 4, (w->Tweak & 1u) ? 1u : 7u);      /* 20, or 20/40/80 MHz */
+        w->TweakSt[0] = SetVarData(Dev, "bw_cap", bw, 8);
+        w->TweakSt[1] = SetVarInt(Dev, "vhtmode", (w->Tweak & 2u) ? 0u : 1u);
+        w->TweakSt[2] = SetInt(Dev, C_UP, 1);
+        w->TweakApplied = (w->TweakApplied & ~3u) | (w->Tweak & 3u);
+    }
+
     Dev->Step = "join: security";
     r = SetVarInt(Dev, "wpa_auth", psk ? WPA2_AUTH_PSK : WPA_AUTH_DISABLED);
     if (r == 0) {
@@ -387,6 +400,10 @@ BwlConnect(bwl_dev *Dev, const bwl_bss *Bss, const char *Passphrase)
     BwlPutLe32(j + 44, 1);
     BwlPutLe16(j + 48, BwlChanspec(w->IoType, Bss->Channel, Bss->Band));
     w->JoinChanspec = BwlGetLe16(j + 48);
+    if (w->Tweak & 8u) {
+        BwlPutLe32(j + 44, 0);          /* experiment: no chanspec, the firmware picks */
+        BwlPutLe16(j + 48, 0);
+    }
     w->Link = BWL_LINK_CONNECTING;
     BwlMemCpy(w->Bssid, Bss->Bssid, 6);
     BwlEapolMark(Dev, 'J', w->JoinChanspec);

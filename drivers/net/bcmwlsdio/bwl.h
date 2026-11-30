@@ -259,6 +259,11 @@ typedef struct bwl_wlan {
     bwl_ev_rec EvLog[BWL_EV_LOG];
     u32  EvSeq;
     u16  JoinChanspec;          /* what the last C_SET_SSID asked for */
+    /* experiments (the front end's "Diag5g" setting, read per connect):
+     * 1 5 GHz bw_cap 20 MHz only, 2 vhtmode 0, 4 EAPOL at priority 7,
+     * 8 join without a chanspec */
+    u32  Tweak, TweakApplied;
+    int  TweakSt[3];
 } bwl_wlan;
 
 /*
