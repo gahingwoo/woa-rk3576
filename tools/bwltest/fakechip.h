@@ -108,7 +108,7 @@ typedef struct fake_chip {
     int Authorized;         /* pairwise key in, or the firmware's handshake done */
     int Eapol3Sent;
     unsigned char PairKey[16], GroupKey[16];
-    unsigned GroupIdx, KeysSet, KeyErrors;
+    unsigned GroupIdx, KeysSet, KeyErrors, KeysDeleted;
     /* counters */
     int HoldEscan;          /* test: keep escan results back until C_SCAN aborts it */
     int EscanPending;

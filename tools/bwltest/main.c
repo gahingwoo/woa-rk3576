@@ -1140,7 +1140,11 @@ test_wlan(int model)
 
     /* WPA2-PSK, the firmware's supplicant */
     d.Wlan.Events = 0;
+    before = f.KeysDeleted;
     r = BwlConnect(&d, &b, FAKE_PSK_PASS);
+    CHECK_EQ(f.GroupIdx, 0);                                /* the old link's keys are gone */
+    CHECK_EQ(f.KeysDeleted - before, 5);                    /* groups 0..3 and the old pairwise */
+    CHECK_EQ(f.KeyErrors, 0);
     if (is43752) {
         /* this simulated firmware has no idsup: sup_wpa 1 is refused */
         CHECK_EQ(r, BWL_E_FIRMWARE);

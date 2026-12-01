@@ -300,6 +300,37 @@ EscanEvent(bwl_dev *Dev, const bwl_event *E)
     }
 }
 
+/*
+ * Remove every key the firmware still holds from the previous link: the
+ * group keys 0..3 of the bsscfg and the pairwise key of the old BSSID
+ * (brcmf_cfg80211_del_key: index, length 0, CRYPTO_ALGO_OFF). The firmware
+ * does not drop them on a disassociation, and a stale key on the next join
+ * breaks the handshake (ICV errors on the new AP's group frames, message 2
+ * of the 4-way handshake never sent).
+ */
+static void
+ClearKeys(bwl_dev *Dev)
+{
+    bwl_wlan *w = &Dev->Wlan;
+    static const u8 zero[6] = { 0 };
+    u8 k[WSEC_KEY_LEN];
+    unsigned i;
+
+    for (i = 0; i < 5; i++) {
+        BwlMemSet(k, 0, (u32)sizeof(k));
+        if (i < 4) {
+            BwlPutLe32(k + 0, i);
+        } else if (BwlMemCmp(w->Bssid, zero, 6) != 0) {
+            BwlMemCpy(k + WSEC_KEY_EA, w->Bssid, 6);   /* pairwise, old BSSID */
+        } else {
+            break;
+        }
+        /* a key that is not there fails the delete: nothing to do */
+        (void)SetVarData(Dev, "wsec_key", k, (u32)sizeof(k));
+    }
+    w->Keys = 0;
+}
+
 /* ------------------------------------------------------------ join */
 
 int
@@ -336,6 +367,9 @@ BwlConnect(bwl_dev *Dev, const bwl_bss *Bss, const char *Passphrase)
     w->AssocListen = 0;
     w->Events &= ~(BWL_EV_ASSOC | BWL_EV_KEYED | BWL_EV_DISCONNECT);
     w->JoinFlags = 0;
+
+    Dev->Step = "join: clear keys";
+    ClearKeys(Dev);
 
     Dev->Step = "join: security";
     r = SetVarInt(Dev, "wpa_auth", psk ? WPA2_AUTH_PSK : WPA_AUTH_DISABLED);
