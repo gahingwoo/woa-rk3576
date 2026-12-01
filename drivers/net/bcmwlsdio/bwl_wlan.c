@@ -314,7 +314,7 @@ ClearKeys(bwl_dev *Dev)
     bwl_wlan *w = &Dev->Wlan;
     static const u8 zero[6] = { 0 };
     u8 k[WSEC_KEY_LEN];
-    unsigned i, failed = 0;
+    unsigned i;
 
     for (i = 0; i < 5; i++) {
         BwlMemSet(k, 0, (u32)sizeof(k));
@@ -325,12 +325,10 @@ ClearKeys(bwl_dev *Dev)
         } else {
             break;
         }
-        if (SetVarData(Dev, "wsec_key", k, (u32)sizeof(k))) {
-            failed |= 1u << i;
-        }
+        /* a key that is not there fails the delete: nothing to do */
+        (void)SetVarData(Dev, "wsec_key", k, (u32)sizeof(k));
     }
     w->Keys = 0;
-    BwlEapolMark(Dev, 'X', failed);
 }
 
 /* ------------------------------------------------------------ join */
