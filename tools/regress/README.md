@@ -3,7 +3,7 @@
 English | [简体中文](README.zh-CN.md)
 
 One command per board, one PASS / FAIL / SKIP / N-A row per check, for the
-three RK3576 boards: LCKFB TaishanPi 3M, ArmSoM CM5-IO and Radxa ROCK 4D.
+three RK3576 boards: JLCLab (LCKFB) TaishanPi 3M, ArmSoM CM5-IO and Radxa ROCK 4D.
 `regress.ps1` runs under Windows 11 23H2, `regress.sh` under Linux
 (Armbian, Fedora; device tree boot), and `run-remote.sh` runs either one
 from the PC over SSH and copies the results back.

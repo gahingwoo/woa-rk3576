@@ -2,7 +2,7 @@
 
 English | [简体中文](wireless.zh-CN.md)
 
-| | TaishanPi 3M | CM5-IO |
+| | JLCLab (LCKFB) TaishanPi 3M | CM5-IO |
 |---|---|---|
 | Bluetooth | board-tested with [bcm4345bt](../../drivers/bluetooth/bcm4345bt): pairing, file transfer, no voice (SCO) | CI only (bcm4345bt, `RKCP4362`) |
 | Wi-Fi | SDIO controller (dwcmshc) and [bcmwlsdio](../../drivers/net/bcmwlsdio) W3 board-tested 2026-11-26: firmware runs, no network interface yet ([wifi.md](wifi.md)) | CI only (bcmwlsdio BCM43752) |

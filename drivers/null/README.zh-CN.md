@@ -16,7 +16,7 @@
 
 `RKCP0806` 和 `RKCP3005` 需要带有 "give the RK806 PMIC its own _HID" 和 "give the pin controller its own _HID"
 这两个提交（2026-11-24）的 edk2-rk3576。旧固件把它们都叫做 `PRP0001`，这是一个通用 ID，本 INF 不匹配它，
-所以在旧固件上它们仍然带黄色感叹号。泰山派 3M 固件已经完全不再声明 UART2；CM5-IO 还在声明。
+所以在旧固件上它们仍然带黄色感叹号。JLCLab (LCKFB) TaishanPi 3M 固件已经完全不再声明 UART2；CM5-IO 还在声明。
 
 ## 安装（暂存、标记、重启）
 

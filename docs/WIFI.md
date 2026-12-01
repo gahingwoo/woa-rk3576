@@ -1,4 +1,4 @@
-# Wi-Fi on the TaishanPi 3M (plan and status)
+# Wi-Fi on the JLCLab (LCKFB) TaishanPi 3M (plan and status)
 
 Status, 2026-11-24: W1 (firmware) is on edk2-rk3576 `main`; W2 (SD host
 side) and W3 (the bring-up driver, `drivers/net/bcmwlsdio`) are written and

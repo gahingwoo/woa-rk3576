@@ -1,4 +1,4 @@
-# bcm4345bt: Bluetooth on the TaishanPi 3M (Windows on ARM)
+# bcm4345bt: Bluetooth on the JLCLab (LCKFB) TaishanPi 3M (Windows on ARM)
 
 English | [简体中文](README.zh-CN.md)
 

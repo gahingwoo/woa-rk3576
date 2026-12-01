@@ -2,7 +2,7 @@
 
 English | [简体中文](INSTALL.zh-CN.md)
 
-Install Windows 11 23H2 on the eMMC of an ArmSoM CM5-IO or an LCKFB
+Install Windows 11 23H2 on the eMMC of an ArmSoM CM5-IO or a JLCLab (LCKFB)
 TaishanPi 3M with the WinPE stick from this repository. Board-tested on both
 boards. The Radxa ROCK 4D has no eMMC and runs Windows from NVMe; see
 [its notes](#radxa-rock-4d). New boards start at
@@ -121,7 +121,7 @@ installation from WinPE without erasing it. Other ways:
 - The eMMC is 29 GB.
 - Windows sees the NVMe; the script leaves it alone.
 
-### LCKFB TaishanPi 3M
+### JLCLab (LCKFB) TaishanPi 3M
 
 - The eMMC is 62008590336 bytes; the WinPE image of release 0.1.1 and later
   accepts it.

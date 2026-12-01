@@ -15,7 +15,7 @@
 
 加上 `--dump DIR` 时，每个坏页都会保存成一个 `.bin` 文件，以后可以拿去 Windows 二进制文件里搜索。
 
-做这个工具，是因为一个复制到泰山派 3M eMMC 上的 1.3 GB 文件曾有一个 4 KiB 页被换成了某个 Windows DLL 的一页；
+做这个工具，是因为一个复制到 JLCLab (LCKFB) TaishanPi 3M eMMC 上的 1.3 GB 文件曾有一个 4 KiB 页被换成了某个 Windows DLL 的一页；
 它把这类事件变成可以在不同改动之间比较的发生率。
 
 ## 构建

@@ -15,7 +15,7 @@ three boards and an `install.cmd` that installs the board's list.
 
 ## Before anything: the clock
 
-Sync the clock first (`w32tm /resync /force`). The TaishanPi 3M's RTC holds
+Sync the clock first (`w32tm /resync /force`). The JLCLab (LCKFB) TaishanPi 3M's RTC holds
 no valid time, and pnputil refuses a catalog signed "in the future" with "a
 required certificate is not within its validity period". See
 [troubleshooting](troubleshooting.md#the-clock-is-wrong-after-every-boot).

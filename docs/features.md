@@ -9,7 +9,7 @@ What each feature needs under Windows 11 23H2. Status per board is in the
 
 | Feature | Driver | Notes |
 |---|---|---|
-| eMMC | `dwcsdhc` | Windows boots from it on the CM5-IO and the TaishanPi 3M |
+| eMMC | `dwcsdhc` | Windows boots from it on the CM5-IO and the JLCLab (LCKFB) TaishanPi 3M |
 | SD card | `dwcmshc` | eject and reinsert work (CM5-IO) |
 | NVMe (CM5-IO, ROCK 4D) | inbox `stornvme` | the ROCK 4D boots Windows from it |
 | USB-A | inbox `usbxhci` | |

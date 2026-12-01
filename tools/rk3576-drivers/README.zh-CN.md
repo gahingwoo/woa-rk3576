@@ -13,15 +13,15 @@ Maskrom Studio 按所选的板子安装它。从 [0.6.2 正式版](https://githu
 - 所有板子：eMMC、SD/SDIO、GPIO、I2C、DMA、以太网、SPI、视频解码（VDPU383）、SARADC 按键、
   40-pin UART、LED、音频（SAI 总线、ES8388 codec、HDMI 和 codec 端点）、不需要驱动的设备
   （`rk3576-null`：RK806、引脚控制器、RTC、UART2、PCIe DBI）、GPU（maliwddm）和 NPU（rknpu）。
-- 泰山派 3M：另有 GT9271 触摸屏和蓝牙。
+- JLCLab (LCKFB) TaishanPi 3M：另有 GT9271 触摸屏和蓝牙。
 - CM5-IO 和 ROCK 4D：另有 RK806 电源键。ROCK 4D：HAT EEPROM。
 - 仅 Windows 10 上的 CM5-IO 和 ROCK 4D：NVMe（`rk3xnvme`；自带的 stornvme 在那里会蓝屏）。
   装到 Windows 10 时还会从 `PCI\CC_010802` 的 DriverDatabase 条目中删去 `stornvme.inf`
   （离线用 `win10-nvme.cmd W:\`，在线由 SYSTEM 任务完成），见[它的 README](../../drivers/storage/rk3xnvme/README.md)。
   自己调用 DISM 而不用 `install.cmd` 的工具，要在 DISM 之后运行 `win10-nvme.cmd W:\`。
-- 泰山派 3M 和 CM5-IO：Wi-Fi，带下层过滤驱动 `bwlsdflt.sys`：Windows 10 上是 `bcmwlwdi`（WDI），
+- TaishanPi 3M 和 CM5-IO：Wi-Fi，带下层过滤驱动 `bwlsdflt.sys`：Windows 10 上是 `bcmwlwdi`（WDI），
   Windows 11（到 23H2）上是 `bcmwlwifi`（WiFiCx）。
-- 泰山派 3M 和 CM5-IO：蓝牙（`bcm4345bt`）。
+- TaishanPi 3M 和 CM5-IO：蓝牙（`bcm4345bt`）。
 
 Windows 10（19041 到 19045）和 Windows 11 各装适合自己版本号的驱动：Windows 10 上以太网用
 `dwc_eqos10`（NetAdapterCx 2.0），不用 `dwc_eqos`。目标 Windows 版本还没有构建的驱动，`install.cmd` 会逐个说明。
@@ -69,7 +69,7 @@ Broadcom 固件不允许再分发，所以不在驱动包里。`install-firmware
 没有它，控制器跑 ROM 固件。`install.cmd` 安装 `bcmwlwdi`、`bcmwlwifi` 或 `bcm4345bt` 时会运行它：
 在线安装总会运行，离线安装要有 PowerShell 和网络（普通 WinPE 两样都没有）。否则在第一次启动后用管理员身份运行，然后重启：
 
-    powershell -ExecutionPolicy Bypass -File install-firmware.ps1 -Chip 43456   （泰山派 3M）
+    powershell -ExecutionPolicy Bypass -File install-firmware.ps1 -Chip 43456   （TaishanPi 3M）
     powershell -ExecutionPolicy Bypass -File install-firmware.ps1 -Chip 43752   （CM5-IO）
 
 Windows 10 on Arm 的 Windows PowerShell 是 x86 程序；这时脚本经 `Sysnative` 写入，文件会到真正的 `System32`。

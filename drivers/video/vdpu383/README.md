@@ -17,7 +17,7 @@ enabled in the firmware setup (on by default since edk2-rk3576 0.5.0; see
 
 | Codec | Status |
 |---|---|
-| H.264 | board-tested (TaishanPi 3M): six conformance streams bit exact, 0 hardware errors |
+| H.264 | board-tested (JLCLab (LCKFB) TaishanPi 3M): six conformance streams bit exact, 0 hardware errors |
 | HEVC Main | board-tested: 60/75 MATCH with contiguous buffers (`Iommu` 0), 14 large streams failed to allocate there; not yet re-run on the IOMMU path |
 | VP9 profile 0/2 | board-tested: 215/216; the failure (vp90-2-trac3849) is fixed in the builder, not re-run |
 | AV1 Main | CI only (parser and builder on Linux with `--null`) |

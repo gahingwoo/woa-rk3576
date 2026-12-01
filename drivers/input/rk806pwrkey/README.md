@@ -6,7 +6,7 @@ publishes only with the setup option **Power button (RK806)** on
 see the test plan below.
 
 On the CM5-IO (SW4) and the ROCK 4D (SW1) the power button goes to the
-PMIC's `PWRON` pin, not to the SoC. The TaishanPi 3M has no key on `PWRON`
+PMIC's `PWRON` pin, not to the SoC. The JLCLab (LCKFB) TaishanPi 3M has no key on `PWRON`
 (its buttons are RECOVERY and RESET), so the firmware does not offer this
 device there; its Recovery key is the power button instead, through
 [rk3xsaradc](../../adc/rk3xsaradc). The PMIC (RK806, I2C1 address 0x23)

@@ -8,25 +8,25 @@
 
 | 功能 | 驱动 | 说明 |
 |---|---|---|
-| eMMC | `dwcsdhc` | CM5-IO 和泰山派 3M 从它启动 Windows |
+| eMMC | `dwcsdhc` | CM5-IO 和 JLCLab (LCKFB) TaishanPi 3M 从它启动 Windows |
 | SD 卡 | `dwcmshc` | 可以弹出和重新插入（CM5-IO） |
 | NVMe（CM5-IO、ROCK 4D） | 系统自带 `stornvme` | ROCK 4D 从它启动 Windows |
 | USB-A | 系统自带 `usbxhci` | |
 | USB-C，CM5-IO | 系统自带 `usbxhci` | USB 2.0 |
-| USB-C，泰山派 3M | 系统自带 `usbxhci` | 只有上电前插好的设备可用（USB 3，硬盘 329 MB/s）；开机后再插的设备要等下次启动才有电。要接充电器或电脑，先重启 |
-| 以太网 | `dwc_eqos` | DHCP；泰山派 3M 上是 1 Gbps |
+| USB-C，TaishanPi 3M | 系统自带 `usbxhci` | 只有上电前插好的设备可用（USB 3，硬盘 329 MB/s）；开机后再插的设备要等下次启动才有电。要接充电器或电脑，先重启 |
+| 以太网 | `dwc_eqos` | DHCP；TaishanPi 3M 上是 1 Gbps |
 
 ## 显示
 
 没有 GPU 驱动时，系统自带的 BasicDisplay 显示固件准备好的帧缓冲：只有一个分辨率，没有热插拔，由 CPU 绘制。
 
-装了 [wddm-mali-g52](https://github.com/gahingwoo/wddm-mali-g52)（泰山派 3M、ROCK 4D）后，桌面由 Mali-G52 绘制，DSI 屏可以转成横屏，有亮度滑块，HDMI 支持热插拔和 HDMI 音频（DSI 屏只有泰山派 3M 有）。具体设置见那个仓库。
+装了 [wddm-mali-g52](https://github.com/gahingwoo/wddm-mali-g52)（TaishanPi 3M、ROCK 4D）后，桌面由 Mali-G52 绘制，DSI 屏可以转成横屏，有亮度滑块，HDMI 支持热插拔和 HDMI 音频（DSI 屏只有 TaishanPi 3M 有）。具体设置见那个仓库。
 
-## 触摸（泰山派 3M）
+## 触摸（TaishanPi 3M）
 
 [gt9271](../drivers/input/gt9271) 驱动 DSI 屏的 GT9271，十点触摸。只有接着屏幕时，固件才声明触摸控制器（`\_SB.I2C0.TCH0`，`RKCP9271`）。
 
-## 音频（泰山派 3M、ROCK 4D）
+## 音频（TaishanPi 3M、ROCK 4D）
 
 - 耳机孔和耳机麦克风：rk3xi2sbus、es8323 和 csaudiork3x 1.0.0.135 或更新版本。保留已装好的 pl330dma。
 - HDMI 音频：同一套驱动，并由 wddm-mali-g52 驱动 HDMI（它的 `HdmiHpd` 设为 3）。
@@ -35,17 +35,17 @@
 
 细节见[音频](dev/audio.zh-CN.md)。
 
-## 蓝牙（泰山派 3M、CM5-IO）
+## 蓝牙（TaishanPi 3M、CM5-IO）
 
-[bcm4345bt](../drivers/bluetooth/bcm4345bt)：泰山派 3M 上能配对、传文件。CM5-IO（BCM4362A2）在 Windows 10 和 11 上射频能启动，没试过配对。不能通话，耳机麦克风也不能用（SCO 走的 PCM 链路没有驱动）。
+[bcm4345bt](../drivers/bluetooth/bcm4345bt)：TaishanPi 3M 上能配对、传文件。CM5-IO（BCM4362A2）在 Windows 10 和 11 上射频能启动，没试过配对。不能通话，耳机麦克风也不能用（SCO 走的 PCM 链路没有驱动）。
 
 驱动包的 `install.cmd` 会下载 patchram（这个文件不能随本仓库分发）；没有它，控制器跑 ROM 固件。手动安装 bcm4345bt：先用驱动附带的 `install-firmware.ps1` 下载一次（CM5-IO 加 `-Chip 4362a2`），再安装驱动包（见[驱动](drivers.zh-CN.md)）。
 
 ## 视频解码器
 
-[vdpu383](../drivers/video/vdpu383) 和它的测试工具 `vdpu383test` 在泰山派 3M 上解码 H.264，一致性码流的输出与 FFmpeg 逐位一致；在 ROCK 4D 上也能用。需要在固件设置里打开 *Video Decoder (VDPU383)*（从 0.5.0 起默认打开）。播放器还用不上它：见[视频解码](dev/video-decode.zh-CN.md)。
+[vdpu383](../drivers/video/vdpu383) 和它的测试工具 `vdpu383test` 在 TaishanPi 3M 上解码 H.264，一致性码流的输出与 FFmpeg 逐位一致；在 ROCK 4D 上也能用。需要在固件设置里打开 *Video Decoder (VDPU383)*（从 0.5.0 起默认打开）。播放器还用不上它：见[视频解码](dev/video-decode.zh-CN.md)。
 
-## 泰山派 3M 上的按键（仅 CI）
+## TaishanPi 3M 上的按键（仅 CI）
 
 板上有 RECOVERY 和 RESET 两个键，电源管理芯片的开机线上没有按键。
 
@@ -64,7 +64,7 @@
 
 ## NPU
 
-见 [woa-rk3576-npu](https://github.com/gahingwoo/woa-rk3576-npu)（泰山派 3M、ROCK 4D）。
+见 [woa-rk3576-npu](https://github.com/gahingwoo/woa-rk3576-npu)（TaishanPi 3M、ROCK 4D）。
 
 ## 负载和温度
 
@@ -75,6 +75,6 @@
 ## 不支持
 
 - 所有板子在 Windows 11 下的 Wi-Fi（见[无线](dev/wireless.zh-CN.md)），以及 ROCK 4D 的蓝牙。
-  Windows 10 下泰山派 3M 和 CM5-IO 可从驱动包获得 Wi-Fi（见 [Windows 10 上的 Wi-Fi](dev/wifi-win10.md)）。
-- 泰山派 3M 上 EC20 模块的移动数据：这个固件从不回应 MBIM，RNDIS 模式不转发数据。在有移远的新固件之前，模块保持 QMI 模式（见 [EC20](dev/ec20.zh-CN.md)）。
-- 泰山派 3M 上有效的 RTC 时间（见[故障排查](troubleshooting.zh-CN.md#每次启动后时间都不对)）。
+  Windows 10 下 TaishanPi 3M 和 CM5-IO 可从驱动包获得 Wi-Fi（见 [Windows 10 上的 Wi-Fi](dev/wifi-win10.md)）。
+- TaishanPi 3M 上 EC20 模块的移动数据：这个固件从不回应 MBIM，RNDIS 模式不转发数据。在有移远的新固件之前，模块保持 QMI 模式（见 [EC20](dev/ec20.zh-CN.md)）。
+- TaishanPi 3M 上有效的 RTC 时间（见[故障排查](troubleshooting.zh-CN.md#每次启动后时间都不对)）。

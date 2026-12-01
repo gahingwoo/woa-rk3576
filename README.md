@@ -5,7 +5,7 @@ English | [简体中文](README.zh-CN.md)
 [![CI](https://github.com/gahingwoo/woa-rk3576/actions/workflows/ci.yml/badge.svg)](https://github.com/gahingwoo/woa-rk3576/actions/workflows/ci.yml)
 [![License: GPL-2.0](https://img.shields.io/badge/license-GPL--2.0-blue.svg)](LICENSE)
 
-Windows on Arm drivers for Rockchip RK3576 boards (ArmSoM CM5-IO, LCKFB
+Windows on Arm drivers for Rockchip RK3576 boards (ArmSoM CM5-IO, JLCLab (LCKFB)
 TaishanPi 3M, Radxa ROCK 4D), and the WinPE image and scripts that install
 Windows 11 23H2 on the eMMC (NVMe on the ROCK 4D). The firmware comes first:
 [edk2-rk3576](https://github.com/gahingwoo/edk2-rk3576#from-a-new-board-to-windows-or-linux).
@@ -86,7 +86,7 @@ that is only on `main`. Maskrom Studio's CI tier uses it.
 
 ## Acknowledgements
 
-Thanks to [JLC](https://jlc.com/) (嘉立创) for sponsoring the LCKFB TaishanPi 3M, its MIPI DSI screen, the fan and the EC20 4G module used for this work, and to [ArmSoM](https://www.armsom.org/) for sponsoring the CM5 module and the CM5-IO board.
+Thanks to [JLC](https://jlc.com/) (嘉立创) for sponsoring the JLCLab (LCKFB) TaishanPi 3M, its MIPI DSI screen, the fan and the EC20 4G module used for this work, and to [ArmSoM](https://www.armsom.org/) for sponsoring the CM5 module and the CM5-IO board.
 
 The ported drivers are the work of the worproject Rockchip-Windows-Drivers
 authors: Mario Bălănică (SD/eMMC), CoolStar (GPIO, I2C, DMA, audio) and Doug

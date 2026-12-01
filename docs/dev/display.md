@@ -3,7 +3,7 @@
 English | [简体中文](display.zh-CN.md)
 
 Without a GPU driver, Windows draws on the framebuffer the firmware sets up.
-The firmware brings up VOP2 and the HDMI PHY (or the TaishanPi 3M's DSI
+The firmware brings up VOP2 and the HDMI PHY (or the JLCLab (LCKFB) TaishanPi 3M's DSI
 screen) and hands over a UEFI GOP framebuffer, and the inbox BasicDisplay
 driver scans it out. That gives the mode UEFI chose and nothing else: no mode
 changes, no hot-plug, no acceleration.

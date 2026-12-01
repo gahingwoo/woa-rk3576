@@ -1,4 +1,4 @@
-# Wi-Fi driver for the TaishanPi 3M (BCM43456 over SDIO): design
+# Wi-Fi driver for the JLCLab (LCKFB) TaishanPi 3M (BCM43456 over SDIO): design
 
 Status, 2026-11-26: W1 to W3 are on woa-rk3576 `main` and passed on the
 TaishanPi 3M (BCM43456 rev 9, firmware 7.45.96.2 running, CLM loaded, no

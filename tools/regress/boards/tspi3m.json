@@ -1,6 +1,6 @@
 {
   "id": "tspi3m",
-  "name": "LCKFB TaishanPi 3M",
+  "name": "JLCLab (LCKFB) TaishanPi 3M",
   "source": "edk2-rk3576 docs/BOARD-FEATURES.md (branch rock4d-parity, 95205eb, 2026-11-25) and Platform/LCKFB/TaishanPi3M/TaishanPi3M.dsc",
   "smbios": { "manufacturer": "LCKFB", "product": "TaishanPi 3M", "platformName": "TaishanPi3M" },
   "dtCompatible": "lckfb,tspi-3m-rk3576",

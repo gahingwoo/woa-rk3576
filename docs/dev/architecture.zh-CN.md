@@ -20,8 +20,8 @@ Windows 没有这颗 SoC 的时钟、复位、电源域和引脚驱动，所以�
 | SPI | `RKCP3003` | [rk3xspi](../../drivers/spi/rk3xspi) | SpbCx |
 | DMA | `ARMH0330` | [pl330dma](../../drivers/dma/pl330dma) | |
 | 以太网 | `RKCP6543` | [dwc_eqos](../../drivers/net/dwc_eqos) | NetAdapterCx |
-| 触摸（泰山派 3M） | `RKCP9271` | [gt9271](../../drivers/input/gt9271) | VHF |
-| 蓝牙（泰山派 3M） | `RKCP4345` | [bcm4345bt](../../drivers/bluetooth/bcm4345bt) | BthX 总线驱动，系统自带的 BthMini |
+| 触摸（JLCLab (LCKFB) TaishanPi 3M） | `RKCP9271` | [gt9271](../../drivers/input/gt9271) | VHF |
+| 蓝牙（TaishanPi 3M） | `RKCP4345` | [bcm4345bt](../../drivers/bluetooth/bcm4345bt) | BthX 总线驱动，系统自带的 BthMini |
 | 音频 | `RKCP3004`, `RKCP8388` | [rk3xi2sbus, csaudiork3x, es8323](../../drivers/audio) | （[音频](audio.zh-CN.md)） |
 | NVMe | PCIe | 系统自带 stornvme | |
 | USB | `PNP0D10` | 系统自带 usbxhci | |
@@ -46,8 +46,8 @@ RK3576 改动都是单独的提交，所以 `git log -- drivers/<class>/<name>` 
 为本仓库新写的：
 
 - rk3xspi；RK3588 那套驱动里没有 SPI 驱动。
-- gt9271，泰山派 3M 的触摸屏驱动。
-- bcm4345bt，泰山派 3M 的蓝牙驱动。它自己驱动 UART（Windows on Arm 没有这个 UART 的驱动），不附带 Broadcom
+- gt9271，TaishanPi 3M 的触摸屏驱动。
+- bcm4345bt，TaishanPi 3M 的蓝牙驱动。它自己驱动 UART（Windows on Arm 没有这个 UART 的驱动），不附带 Broadcom
   patchram，patchram 由 `install-firmware.ps1` 下载。
 - es8323 中针对 ES8388 codec 的 RK3576 初始化序列。
 

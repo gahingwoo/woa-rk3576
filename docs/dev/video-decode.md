@@ -2,7 +2,7 @@
 
 English | [简体中文](video-decode.zh-CN.md)
 
-The plan for the RK3576 VDPU383 under Windows. Board order: TaishanPi 3M,
+The plan for the RK3576 VDPU383 under Windows. Board order: JLCLab (LCKFB) TaishanPi 3M,
 then CM5-IO, then ROCK 4D (same SoC, same firmware option). How to install
 and test the bring-up driver: [vdpu383 README](../../drivers/video/vdpu383/README.md).
 

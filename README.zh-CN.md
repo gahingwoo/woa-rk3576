@@ -2,9 +2,9 @@
 
 [English](README.md) | 简体中文
 
-Rockchip RK3576 开发板（ArmSoM CM5-IO、立创泰山派 3M、Radxa ROCK 4D）的 Windows on Arm 驱动，以及把 Windows 11 23H2 装到 eMMC（ROCK 4D 上是 NVMe）上的 WinPE 映像和脚本。先装固件：[edk2-rk3576](https://github.com/gahingwoo/edk2-rk3576/blob/main/README.zh-CN.md)。
+Rockchip RK3576 开发板（ArmSoM CM5-IO、JLCLab (LCKFB) TaishanPi 3M、Radxa ROCK 4D）的 Windows on Arm 驱动，以及把 Windows 11 23H2 装到 eMMC（ROCK 4D 上是 NVMe）上的 WinPE 映像和脚本。先装固件：[edk2-rk3576](https://github.com/gahingwoo/edk2-rk3576/blob/main/README.zh-CN.md)。
 
-![泰山派 3M 的 DSI 屏上横屏显示的 Windows 11，报告 10 点触摸](docs/imgs/tspi3m-win11-touch-landscape.png)
+![TaishanPi 3M 的 DSI 屏上横屏显示的 Windows 11，报告 10 点触摸](docs/imgs/tspi3m-win11-touch-landscape.png)
 
 ## 安装
 
@@ -19,13 +19,13 @@ Rockchip RK3576 开发板（ArmSoM CM5-IO、立创泰山派 3M、Radxa ROCK 4D�
 
 Windows 11 23H2（22631）。板测：在该板上实际跑通。仅 CI：CI 能编译，没在该板上跑过。没试过：没在该板上跑过。请用 [edk2-rk3576 0.6.1](https://github.com/gahingwoo/edk2-rk3576/releases/tag/0.6.1) 固件；下面所有功能都需要 0.5.0 或更新。ROCK 4D 从 NVMe 运行 Windows。
 
-| 功能 | 驱动 | CM5-IO | 泰山派 3M | ROCK 4D | 备注 |
+| 功能 | 驱动 | CM5-IO | TaishanPi 3M | ROCK 4D | 备注 |
 |---|---|---|---|---|---|
 | eMMC（系统盘） | dwcsdhc | 板测 | 板测 | 无此硬件 | |
-| SD 卡 | dwcmshc | 板测 | 仅 CI | 没试过 | 泰山派 3M：驱动能启动，没插卡试过 |
+| SD 卡 | dwcmshc | 板测 | 仅 CI | 没试过 | TaishanPi 3M：驱动能启动，没插卡试过 |
 | NVMe | 系统自带 stornvme | 板测 | 无此硬件 | 板测 | ROCK 4D：系统盘 |
 | USB-A | 系统自带 usbxhci | 板测 | 板测 | 没试过 | |
-| USB-C | 系统自带 usbxhci | 板测 | 板测 | 没试过 | CM5-IO：USB 2.0。泰山派 3M：只认上电时已插的设备 |
+| USB-C | 系统自带 usbxhci | 板测 | 板测 | 没试过 | CM5-IO：USB 2.0。TaishanPi 3M：只认上电时已插的设备 |
 | 以太网 | dwc_eqos | 板测 | 板测 | 板测 | |
 | GPIO、I2C、SPI、DMA | rk3xgpio、rk3xi2c、rk3xspi、pl330dma | 板测 | 板测 | 没试过 | 驱动能启动 |
 | 40 针排针供应用使用 | rk3xuart、系统自带 rhproxy | 仅 CI | 仅 CI | 仅 CI | 固件里默认关闭；[40 针排针](docs/pin40.zh-CN.md) |
@@ -38,7 +38,7 @@ Windows 11 23H2（22631）。板测：在该板上实际跑通。仅 CI：CI 能
 | Wi-Fi | 无 | 无 | 无 | 无 | [无线](docs/dev/wireless.zh-CN.md) |
 | NPU | [woa-rk3576-npu](https://github.com/gahingwoo/woa-rk3576-npu) | 无 | 板测 | 板测 | |
 | 视频解码器（VDPU383） | vdpu383 | 仅 CI | 板测 | 板测 | 只有测试工具，播放器还不能用 |
-| ADC 按键 | [rk3xsaradc](drivers/adc/rk3xsaradc) | 仅 CI | 仅 CI | 仅 CI | 泰山派 3M：Recovery 键作电源按钮 |
+| ADC 按键 | [rk3xsaradc](drivers/adc/rk3xsaradc) | 仅 CI | 仅 CI | 仅 CI | TaishanPi 3M：Recovery 键作电源按钮 |
 | 电源键（RK806） | [rk806pwrkey](drivers/input/rk806pwrkey) | 仅 CI | 无此硬件 | 仅 CI | |
 | 板载指示灯 | [rkled](drivers/leds/rkled) | 仅 CI | 仅 CI | 仅 CI | |
 | 硬件看门狗 | 系统自带（固件 WDAT） | 仅 CI | 仅 CI | 仅 CI | 用 [wdthang](tools/wdthang) 测试 |
@@ -59,7 +59,7 @@ Windows 11 23H2（22631）。板测：在该板上实际跑通。仅 CI：CI 能
 
 ## 致谢
 
-感谢[嘉立创](https://jlc.com/)（JLC）赞助本项目使用的立创泰山派 3M、MIPI DSI 屏、风扇和 EC20 4G 模块，感谢 [ArmSoM](https://www.armsom.org/) 赞助 CM5 核心板和 CM5-IO 底板。
+感谢[嘉立创](https://jlc.com/)（JLC）赞助本项目使用的 JLCLab (LCKFB) TaishanPi 3M、MIPI DSI 屏、风扇和 EC20 4G 模块，感谢 [ArmSoM](https://www.armsom.org/) 赞助 CM5 核心板和 CM5-IO 底板。
 
 移植来的驱动出自 worproject Rockchip-Windows-Drivers 的作者：Mario Bălănică（SD/eMMC）、CoolStar（GPIO、I2C、DMA、音频）和 Doug Cook（以太网），基于 Microsoft 的驱动示例。
 

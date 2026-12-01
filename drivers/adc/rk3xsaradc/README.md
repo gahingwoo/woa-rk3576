@@ -63,7 +63,7 @@ in a row (300 ms at the default poll) after the driver starts and after every
 resume. Before that no press is reported, however long a key is held. A key
 held through boot, or a converter that reads 0 V (where these buttons sit when
 pressed), therefore never sends a press. This matters for a key the firmware
-maps to the power button: on the TaishanPi 3M the Recovery key carries
+maps to the power button: on the JLCLab (LCKFB) TaishanPi 3M the Recovery key carries
 `rockchip,adc-keys-hid-usage` = `0x00010081` (Generic Desktop, System Power
 Down, the same usage `rk806pwrkey` reports), and Windows applies the "When I
 press the power button" action from Power Options to it. `DiagKeysArmed` is 1

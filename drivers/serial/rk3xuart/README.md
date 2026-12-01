@@ -28,7 +28,7 @@ registers four bytes apart and raise the DesignWare busy-detect interrupt
   a COM name only: `\DosDevices\COMn` and an entry in
   `HKLM\HARDWARE\DEVICEMAP\SERIALCOMM`. The number comes from Windows' COM
   name arbiter (ComDB), so it never takes one another device holds (the
-  EC20 modem's COM4 on the TaishanPi 3M): the device is in the Ports class,
+  EC20 modem's COM4 on the JLCLab (LCKFB) TaishanPi 3M): the device is in the Ports class,
   whose installer claims a free number and stores it as `PortName` in the
   device's hardware key
   (`HKLM\SYSTEM\CurrentControlSet\Enum\ACPI\RKCP3006\<n>\Device Parameters`).
