@@ -4,8 +4,10 @@ English | [简体中文](wireless.zh-CN.md)
 
 | | JLCLab (LCKFB) TaishanPi 3M | CM5-IO |
 |---|---|---|
-| Bluetooth | board-tested with [bcm4345bt](../../drivers/bluetooth/bcm4345bt): pairing, file transfer, no voice (SCO) | CI only (bcm4345bt, `RKCP4362`) |
-| Wi-Fi | SDIO controller (dwcmshc) and [bcmwlsdio](../../drivers/net/bcmwlsdio) W3 board-tested 2026-11-26: firmware runs, no network interface yet ([wifi.md](wifi.md)) | CI only (bcmwlsdio BCM43752) |
+| Bluetooth | board-tested with [bcm4345bt](../../drivers/bluetooth/bcm4345bt): pairing, file transfer, no voice (SCO) | board-tested: the radio starts on Windows 10 and 11 (bcm4345bt, `RKCP4362`); pairing not tried |
+| Wi-Fi | board-tested on Windows 10 (bcmwlwdi) and 11 (bcmwlwifi), 2.4 and 5 GHz ([wifi.md](wifi.md)) | board-tested on Windows 10 and 11, 2.4 GHz (BCM43752) |
+
+5 GHz on both boards does not join one home router on channel 36 (also under Linux); a phone hotspot on channel 149 works.
 
 ROCK 4D: AIC8800D80 Wi-Fi and Bluetooth on USB, no driver on `main`. A
 driver is on branch `aic8800-usb`, not tried on the board

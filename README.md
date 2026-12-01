@@ -45,13 +45,13 @@ The ROCK 4D runs Windows from its NVMe drive.
 | GPIO, I2C, SPI, DMA | rk3xgpio, rk3xi2c, rk3xspi, pl330dma | board-tested | board-tested | not tried | drivers start |
 | 40-pin header for apps | rk3xuart, inbox rhproxy | CI only | CI only | CI only | off by default in firmware; [40-pin header](docs/pin40.md) |
 | Display, framebuffer | inbox BasicDisplay | board-tested | board-tested | board-tested | one mode |
-| Display, GPU | [wddm-mali-g52](https://github.com/gahingwoo/wddm-mali-g52) | CI only | board-tested | board-tested | |
+| Display, GPU | [wddm-mali-g52](https://github.com/gahingwoo/wddm-mali-g52) | board-tested | board-tested | board-tested | |
 | Touch (DSI screen) | gt9271 | CI only | board-tested | n/a | |
 | Headphone jack, microphone | rk3xi2sbus, csaudiork3x, es8323 | n/a | board-tested | board-tested | ROCK 4D: jack detect (rk3xsaradc) not tried |
 | HDMI audio | the same | CI only | board-tested | board-tested | with wddm-mali-g52 |
 | Bluetooth | bcm4345bt | board-tested | board-tested | none | no voice. CM5-IO: radio up, pairing not tried |
-| Wi-Fi | none | none | none | none | [wireless](docs/dev/wireless.md) |
-| NPU | [woa-rk3576-npu](https://github.com/gahingwoo/woa-rk3576-npu) | none | board-tested | board-tested | |
+| Wi-Fi | bcmwlwifi (Windows 11), bcmwlwdi (Windows 10) | board-tested | board-tested | none | 2.4 GHz; 5 GHz fails on one router on channel 36. ROCK 4D: no driver for its AIC8800. [wireless](docs/dev/wireless.md) |
+| NPU | [woa-rk3576-npu](https://github.com/gahingwoo/woa-rk3576-npu) | board-tested | board-tested | board-tested | CM5-IO: tested on Windows 10 |
 | Video decoder (VDPU383) | vdpu383 | CI only | board-tested | board-tested | test tool only, no players yet |
 | ADC keys | [rk3xsaradc](drivers/adc/rk3xsaradc) | CI only | CI only | CI only | TaishanPi 3M: Recovery key = power button |
 | Power button (RK806) | [rk806pwrkey](drivers/input/rk806pwrkey) | CI only | n/a | CI only | |
