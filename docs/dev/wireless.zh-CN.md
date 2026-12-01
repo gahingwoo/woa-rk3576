@@ -4,8 +4,10 @@
 
 | | JLCLab (LCKFB) TaishanPi 3M | CM5-IO |
 |---|---|---|
-| 蓝牙 | 板测，用 [bcm4345bt](../../drivers/bluetooth/bcm4345bt)：能配对、传文件，没有语音（SCO） | 仅 CI（bcm4345bt，`RKCP4362`） |
-| Wi-Fi | SDIO 控制器（dwcmshc）和 [bcmwlsdio](../../drivers/net/bcmwlsdio) W3 于 2026-11-26 板测：固件能运行，还没有网络接口（[wifi.md](wifi.md)） | 仅 CI（bcmwlsdio BCM43752） |
+| 蓝牙 | 板测，用 [bcm4345bt](../../drivers/bluetooth/bcm4345bt)：能配对、传文件，没有语音（SCO） | 板测：Windows 10 和 11 上射频能启动（bcm4345bt，`RKCP4362`），没试过配对 |
+| Wi-Fi | Windows 10（bcmwlwdi）和 11（bcmwlwifi）板测，2.4 和 5 GHz（[wifi.md](wifi.md)） | Windows 10 和 11 板测，2.4 GHz（BCM43752） |
+
+两块板的 5 GHz 都连不上某台用 36 信道的家用路由器（Linux 下也一样）；用 149 信道的手机热点可以。
 
 ROCK 4D：USB 上的 AIC8800D80 Wi-Fi 和蓝牙，`main` 上没有驱动。`aic8800-usb` 分支上有一个驱动，还没在板上试过（[wifi.md](wifi.md#other-boards-rock-4d-dragon-q6a-cm5-io)）。
 

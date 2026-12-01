@@ -115,9 +115,9 @@ driver update. `uninstall.cmd` removes all of it. Details:
 
 ## Not available
 
-- Wi-Fi under Windows 11 on any board ([wireless](dev/wireless.md)), and
-  Bluetooth on the ROCK 4D. Under Windows 10 the TaishanPi 3M and the CM5-IO
-  have Wi-Fi from the driver package ([Wi-Fi on Windows 10](dev/wifi-win10.md)).
+- Wi-Fi and Bluetooth on the ROCK 4D (AIC8800D80, no driver). The
+  TaishanPi 3M and the CM5-IO have Wi-Fi from the driver package on
+  Windows 10 and 11 ([wireless](dev/wireless.md)).
 - Mobile data from the EC20 modem on the TaishanPi 3M: this firmware never
   answers MBIM, and RNDIS mode forwards nothing. The module stays in QMI
   mode until Quectel firmware is available ([EC20](dev/ec20.md)).
