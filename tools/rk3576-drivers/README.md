@@ -17,7 +17,7 @@ has the untested build of `main`).
   (VDPU383), SARADC keys, 40-pin UART, LEDs, audio (SAI bus, ES8388 codec,
   HDMI and codec endpoints), the no-driver devices (`rk3576-null`: RK806,
   pin controller, RTC, UART2, PCIe DBI), GPU (maliwddm) and NPU (rknpu).
-- TaishanPi 3M: also the GT9271 touch screen and Bluetooth.
+- JLCLab (LCKFB) TaishanPi 3M: also the GT9271 touch screen and Bluetooth.
 - CM5-IO and ROCK 4D: also the RK806 power button. ROCK 4D: the HAT EEPROM.
 - CM5-IO and ROCK 4D on Windows 10 only: NVMe (`rk3xnvme`; the inbox
   stornvme faults there). Windows 10 installs also remove `stornvme.inf` from

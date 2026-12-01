@@ -2,7 +2,7 @@
 
 Windows 10 2004..22H2 (build 19041..19045) has no WiFiCx, so the Windows 11
 drivers (`bcmwlwifi.inf`, `aic8800usb`) cannot load there. `bcmwlwdi.sys` is
-the Broadcom SDIO driver (TaishanPi 3M BCM43456, CM5-IO BCM43752) as a **WDI
+the Broadcom SDIO driver (JLCLab (LCKFB) TaishanPi 3M BCM43456, CM5-IO BCM43752) as a **WDI
 miniport**, built from the same sources.
 
 Status: builds and is test-signed in CI (`wifi-win10-signed-arm64`). On the

@@ -17,7 +17,7 @@ The firmware's `_DSD` gives the default per LED, from the board's device tree:
 
 | Board | LED | Pin | Default |
 |---|---|---|---|
-| TaishanPi 3M | green (`led-0`, heartbeat) | GPIO0_A0, active low | heartbeat |
+| JLCLab (LCKFB) TaishanPi 3M | green (`led-0`, heartbeat) | GPIO0_A0, active low | heartbeat |
 | CM5-IO | green (status) | GPIO2_D0 | heartbeat |
 | CM5-IO | red (fault) | GPIO2_D1 | off |
 | ROCK 4D | green (power) | GPIO0_B4 | on |

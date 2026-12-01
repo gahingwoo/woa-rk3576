@@ -2,7 +2,7 @@
 
 [English](INSTALL.md) | 简体中文
 
-用本仓库的 WinPE U 盘，把 Windows 11 23H2 装到 ArmSoM CM5-IO 或立创泰山派 3M 的 eMMC 上。两块板都板测过。Radxa ROCK 4D 没有 eMMC，Windows 装在 NVMe 上，见[它的说明](#radxa-rock-4d)。新板子请从 [edk2-rk3576](https://github.com/gahingwoo/edk2-rk3576/blob/main/README.zh-CN.md) 开始。[Maskrom Studio](https://github.com/gahingwoo/maskrom-studio) 可以在电脑上通过 USB 完成同样的安装（仅 CI）。
+用本仓库的 WinPE U 盘，把 Windows 11 23H2 装到 ArmSoM CM5-IO 或 JLCLab (LCKFB) TaishanPi 3M 的 eMMC 上。两块板都板测过。Radxa ROCK 4D 没有 eMMC，Windows 装在 NVMe 上，见[它的说明](#radxa-rock-4d)。新板子请从 [edk2-rk3576](https://github.com/gahingwoo/edk2-rk3576/blob/main/README.zh-CN.md) 开始。[Maskrom Studio](https://github.com/gahingwoo/maskrom-studio) 可以在电脑上通过 USB 完成同样的安装（仅 CI）。
 
 ## 用哪个版本
 
@@ -27,11 +27,11 @@ RK3576 是 ARMv8.0。Windows 11 24H2 及以后的版本需要 ARMv8.1 原子指�
   "UEFI firmware, whole image"。方法见 [edk2-rk3576 刷写固件](https://edk2.gahingwoo.com/flash.zh-CN.html)。
 - 本仓库[最新正式版](https://github.com/gahingwoo/woa-rk3576/releases/latest)（0.6.2）的 WinPE 映像，以及一个装得下它和 `install.wim` 的 U 盘。
 - Windows 11 23H2 ARM64 ISO 里的 `install.wim` 或 `install.esd`。
-- 一个 USB 键盘。泰山派 3M 还需要 HDMI 显示器或立创的 DSI 屏。
+- 一个 USB 键盘。TaishanPi 3M 还需要 HDMI 显示器或立创的 DSI 屏。
 
-不要用旧版本：0.3.0 之前（泰山派 3M）或 0.4.0 之前（CM5-IO）的固件，以及 0.1.0 的驱动，把 eMMC 跑在 148.5 MHz，可能悄悄损坏文件。
+不要用旧版本：0.3.0 之前（TaishanPi 3M）或 0.4.0 之前（CM5-IO）的固件，以及 0.1.0 的驱动，把 eMMC 跑在 148.5 MHz，可能悄悄损坏文件。
 
-请用 edk2-rk3576 [0.6.1](https://github.com/gahingwoo/edk2-rk3576/releases/tag/0.6.1) 固件，最低 0.5.0。更早的版本在 ROCK 4D 上启动不了 Windows，在泰山派 3M 上没有触摸、蓝牙、音频和 USB-C。
+请用 edk2-rk3576 [0.6.1](https://github.com/gahingwoo/edk2-rk3576/releases/tag/0.6.1) 固件，最低 0.5.0。更早的版本在 ROCK 4D 上启动不了 Windows，在 TaishanPi 3M 上没有触摸、蓝牙、音频和 USB-C。
 
 装好后的布局：eMMC 第 1 分区是固件（不动），eMMC 其余部分是 Windows，NVMe（如果有）不动。
 
@@ -40,7 +40,7 @@ RK3576 是 ARMv8.0。Windows 11 24H2 及以后的版本需要 ARMv8.1 原子指�
 1. 把 WinPE 映像写进 U 盘。它只有一个 515 MB 的 FAT32 分区 `WINPE`，里面有 `woa-deploy\`、`woa-debug\` 和放已签名驱动的 `woa-drivers\`；U 盘其余空间未分配。
 2. 在未分配的空间里建一个 exFAT 或 NTFS 分区，把 `sources\install.wim`（或 `.esd`）复制进去。FAT32 放不下它。
 3. 取出板子上的 SD 卡。脚本看到不止一个 SD/eMMC 磁盘就会停下。
-4. 把 U 盘插到 USB-A 口。（泰山派 3M 的 USB-C 口只对上电前插好的设备有效。）
+4. 把 U 盘插到 USB-A 口。（TaishanPi 3M 的 USB-C 口只对上电前插好的设备有效。）
 5. 上电，打开固件的启动菜单，从 U 盘启动。
 6. 等信息收集程序跑完，它会显示 U 盘的盘符。
 7. 用这个盘符运行：
@@ -69,7 +69,7 @@ Windows 会完成初始设置（不联网也能完成），进入桌面，右下
 
 第一次启动后：
 
-- 按[故障排查](troubleshooting.zh-CN.md#每次启动后时间都不对)设置时钟（泰山派 3M）；
+- 按[故障排查](troubleshooting.zh-CN.md#每次启动后时间都不对)设置时钟（TaishanPi 3M）；
 - 安装[驱动包](https://github.com/gahingwoo/woa-rk3576/releases/tag/0.6.2) `rk3576-drivers-arm64-0.6.2.zip`：运行 `install.cmd /online <板子>`，然后重启。它包含全部驱动，GPU 驱动也在内（见[驱动包](../tools/rk3576-drivers/README.zh-CN.md)）。
 
 `tools/woa-deploy/add-drivers.cmd` 可以在 WinPE 下给已安装的系统添加或更新驱动，不会清除任何东西。其他方法见[驱动](drivers.zh-CN.md)。
@@ -81,7 +81,7 @@ Windows 会完成初始设置（不联网也能完成），进入桌面，右下
 - eMMC 是 29 GB。
 - Windows 能看到 NVMe，脚本不会动它。
 
-### 立创泰山派 3M
+### JLCLab (LCKFB) TaishanPi 3M
 
 - eMMC 是 62008590336 字节；0.1.1 及以后的 WinPE 映像能识别它。
 - 固件必须在 eMMC 上。固件放在 SD 卡上时，脚本会看到两个 SD/eMMC 磁盘而停下。

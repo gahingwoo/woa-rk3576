@@ -22,7 +22,7 @@ Linux 没有任何作用。
 
 | 板子 | 状态 |
 |---|---|
-| 泰山派 3M | 两个选项都有 |
+| JLCLab (LCKFB) TaishanPi 3M | 两个选项都有 |
 | CM5-IO | 两个选项都有，还没在板上试过 |
 | ROCK 4D | 两个选项都有，还没在板上试过 |
 
@@ -43,7 +43,7 @@ Linux 没有任何作用。
 复位后的上下拉（RK3576 大多数引脚是下拉），因为 rk3xgpio 不设置上下拉。因此
 `GPIO-SupportedDriveModes` 只声明输入和推挽输出。
 
-### 泰山派 3M
+### TaishanPi 3M
 
 来自立创的 40 针功能表（`泰山派3M-RK3576开发板40Pin_v1.3`），并与主线 `rk3576-pinctrl.dtsi` 核对。
 
@@ -166,7 +166,7 @@ powershell -ExecutionPolicy Bypass -File i2c-scan.ps1 -Bus I2C7
 
 ## 测试计划
 
-以上都还没有在硬件上跑过。按这个顺序，一次一块板子（先泰山派 3M：它的固件支持在 `main` 上）：
+以上都还没有在硬件上跑过。按这个顺序，一次一块板子（先 TaishanPi 3M：它的固件支持在 `main` 上）：
 
 1. 两个选项都关：启动，确认什么都没变（设备管理器；固件日志里没有 `Pin40:` 行）。
 2. 打开 "40-pin UART"：固件日志有 `Pin40: 2 UART(s)` 和 `AcpiPlatform: 40-pin UART on`。Windows 里出现

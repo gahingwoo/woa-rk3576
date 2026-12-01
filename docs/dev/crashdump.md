@@ -207,7 +207,7 @@ from the rescue system, as below.
 
 If the main Windows no longer boots:
 
-- Rescue Windows (TaishanPi 3M): pick "Windows 11 Rescue" in the boot menu
+- Rescue Windows (JLCLab (LCKFB) TaishanPi 3M): pick "Windows 11 Rescue" in the boot menu
   (or `bcdedit /bootsequence <guid>` beforehand). The main system is `D:`
   there. Copy the old `D:\Windows\System32\DriverStore\FileRepository\dwcsdhc.inf_arm64_<old>\dwcsdhc.sys`
   to `D:\Windows\System32\drivers\dwcsdhc.sys` and restart. To make PnP

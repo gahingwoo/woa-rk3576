@@ -19,7 +19,7 @@ service name), and Windows only records the devices' resources.
 `RKCP0806` and `RKCP3005` need edk2-rk3576 with commits "give the RK806 PMIC
 its own _HID" and "give the pin controller its own _HID" (2026-11-24).
 Older firmware names both `PRP0001`, a generic ID this INF does not match,
-so they keep their yellow mark there. The TaishanPi 3M firmware no longer
+so they keep their yellow mark there. The JLCLab (LCKFB) TaishanPi 3M firmware no longer
 declares UART2 at all; the CM5-IO still does.
 
 ## Install (stage, mark, restart)

@@ -6,8 +6,8 @@
 
 | 端点 | 板子 | 固件设置 | Windows 驱动 | 状态 |
 |---|---|---|---|---|
-| 耳机孔和耳机孔麦克风（ES8388） | 泰山派 3M | `PcdAnalogAudioPreset`（这块板子上为 TRUE） | rk3xi2sbus、csaudiork3x 1.0.0.135 或更新、es8323、pl330dma | 板测 |
-| HDMI 输出，48 kHz 立体声 | 泰山派 3M | `PcdHdmiAudioPreset`（TRUE） | 同上，另加负责 HDMI 的 wddm-mali-g52 | 板测 |
+| 耳机孔和耳机孔麦克风（ES8388） | JLCLab (LCKFB) TaishanPi 3M | `PcdAnalogAudioPreset`（这块板子上为 TRUE） | rk3xi2sbus、csaudiork3x 1.0.0.135 或更新、es8323、pl330dma | 板测 |
+| HDMI 输出，48 kHz 立体声 | TaishanPi 3M | `PcdHdmiAudioPreset`（TRUE） | 同上，另加负责 HDMI 的 wddm-mali-g52 | 板测 |
 | HDMI 输出 | CM5-IO | `PcdHdmiAudioPreset`（TRUE） | 同上 | 仅 CI |
 | ES8388：CN3 排针（OUT2 在测试点上），LIN2/RIN2 差分麦克风焊盘 | CM5-IO | edk2-rk3576 0.5.0 | 同上，es8323 中断可选 | 仅 CI |
 | ES8388：耳机孔，LIN1 麦克风 | ROCK 4D | edk2-rk3576 0.5.0 | 同上 | 板测（插拔检测没试过） |
@@ -16,7 +16,7 @@
 这些需要 0.5.0 或更新的 edk2-rk3576 固件。USB 音频设备用 Windows 自带的
 USB Audio Class 驱动就能用。
 
-CM5-IO 和 ROCK 4D 没有耳机检测线，ES8388 的接法也和泰山派 3M 不同，见
+CM5-IO 和 ROCK 4D 没有耳机检测线，ES8388 的接法也和 TaishanPi 3M 不同，见
 [其他板子](#其他板子没有插拔检测以及路由属性)。
 
 最初的计划见 [history](../history/2026-11-21-audio-plan.md)。
@@ -52,7 +52,7 @@ I²S 的方式运行这个模块：作为位时钟和帧的 master，每帧两�
 两个音频流之间也不停；开始和停止只是开关 TX 或 RX 以及对应的 DMA。
 
 `rockchip,sai-tx-route` 和 `rockchip,sai-rx-route` 就是 mainline 的
-`rockchip,sai-tx-route`/`-rx-route`，每个 lane 打包成一个 nibble，lane 0 在 bit 15:12。泰山派 3M 的
+`rockchip,sai-tx-route`/`-rx-route`，每个 lane 打包成一个 nibble，lane 0 在 bit 15:12。TaishanPi 3M 的
 `<2 1 0 3>` 就是 `0x2103`：SDO2 承载 lane 0。
 
 ## HDMI 音频
@@ -63,7 +63,7 @@ HDMI 控制器的驱动，所以固件在 ExitBootServices 时通过 `PcdHdmiAud
 status，audio InfoFrame，ACR/AUDI/AUDS 包）。对 DVI 显示器，或 EDID 没有声明 basic audio 的显示器，什么都不写。
 然后固件发布 `\_SB.SAI6`，带 `"rockchip,tplg" = "hdmi"`。HDMI 拓扑没有录音端点。
 
-## 泰山派 3M 的模拟音频
+## TaishanPi 3M 的模拟音频
 
 ES8388 不在 mainline 设备树里。接线取自立创的厂商设备树（以 Armbian 板级补丁中的形式）：codec 在 I2C3 的 0x11，
 MCLK 来自 SAI1 的 MCLK 输出，SAI1 用 M0 引脚，lane 0 输出走 SDO2、输入走 SDI0，LOUT1/ROUT1 接耳机功放（使能脚
@@ -83,7 +83,7 @@ I²S，两者共用一个 LRCK，LOUT1/ROUT1 为 0 dB，OUT2 关闭，板载麦�
 固件（edk2-rk3576 分支 `tspi3m-hp-jack`，基于 `rk3576-gpio-pull`，后者给 GPIO4 PB0 加上上拉）：codec 的
 `_CRS` 把检测线同时声明为双边沿触发的 GpioInt 和 GpioIo 输入，都是 Shared、上拉；还有一个 `_DSD`，包含
 `rockchip,hp-det-gpio-io`（哪个 GpioIo 是检测线）、
-`rockchip,hp-det-active-high`（泰山派 3M 上为 1：
+`rockchip,hp-det-active-high`（TaishanPi 3M 上为 1：
 `hp-det-gpios = <&gpio4 RK_PB0 GPIO_ACTIVE_HIGH>`）和
 `rockchip,hp-det-debounce-ms`（150）。
 
@@ -120,13 +120,13 @@ GpioIo、没有 GpioInt，也没有 `rockchip,hp-det-*` 属性。es8323 这时�
 | `rockchip,output-route` | bit 0 LOUT1/ROUT1，bit 1 LOUT2/ROUT2；默认 1 | 寄存器 0x04 DAC Power：bit 5 LOUT1、4 ROUT1、3 LOUT2、2 ROUT2（0x30、0x0C、0x3C）；有 OUT2 时寄存器 0x30/0x31（LOUT2/ROUT2 音量）= 0x1E，0 dB（复位值 0x00，-45 dB） |
 | `rockchip,input-select` | 1 LIN1/RIN1（默认），2 LIN2/RIN2，3 LIN1-RIN1 差分，4 LIN2-RIN2 差分 | 寄存器 0x0A ADC Control 2：LINSEL 7:6、RINSEL 5:4（00 输入 1，01 输入 2，11 差分）：0x00、0x50、0xF0、0xF0；3 和 4 另写寄存器 0x0B ADC Control 3 bit 7 DS（差分对选择）：0x02、0x82 |
 
-两个属性都没有时，写入的就是泰山派 3M 原来的序列。codec 的 `Device Parameters` 下的 REG_DWORD
+两个属性都没有时，写入的就是 TaishanPi 3M 原来的序列。codec 的 `Device Parameters` 下的 REG_DWORD
 `OutputRoute` 和 `InputSelect` 可以覆盖固件的值（不重刷固件就能试接法）；驱动把实际用的值写成
 `ActiveOutputRoute`、`ActiveInputSelect`，以及 `JackInterrupt`（`_CRS` 有 GpioInt 时为 1）。
 
 | 板子 | 接法（原理图） | `output-route` | `input-select` |
 |---|---|---|---|
-| 泰山派 3M | LOUT1/ROUT1 接功放和耳机孔；LINPUT1 板载麦克风 | （没有：1） | （没有：1） |
+| TaishanPi 3M | LOUT1/ROUT1 接功放和耳机孔；LINPUT1 板载麦克风 | （没有：1） | （没有：1） |
 | CM5-IO | LOUT1/ROUT1 接 3 针排针 CN3（HPR、HPL、HP_GND）；LOUT2/ROUT2（AUD_LINEOUT_L/R）只接到测试点 T36/T37，没有接 40 针排针；麦克风焊盘 T34/T35（MIC2P/MIC2N，经 R56/R57/R58 偏置）接 LIN2/RIN2，标注“Differential routing”。HP_DET_L 被 R411 拉低，不能检测 | 3 | 4 |
 | ROCK 4D | LOUT1/ROUT1 接耳机孔 J18；LOUT2/ROUT2 只接未贴片的喇叭功放；耳机麦克风 MIC_INP_PHONE 接 LIN1，RIN1 接 HP_GND，LIN2/RIN2 悬空 | 1 | 1 |
 
@@ -155,6 +155,6 @@ ROCK 4D 的 J18 没有检测开关。它的麦克风触点从 VCCA3V3_CODEC 经 
    `pnputil /add-driver ...`（只暂存，不加 `/install`），再重启。`pl330dma` 已经从 `woa-drivers\` 装好了。CI 工作流的 artifact
    里是未签名的 catalog，装不上。
 3. 设备管理器里，DSDT 发布的每个 SAI 会出现一个 "Rockchip SAI Bus"，每个下面有一个 "Rockchip I2S Audio (WDM)"；
-   泰山派 3M 上还有 "Everest 8388 Audio Codec (RK3576 SAI)"。
-4. 声音设置里会出现 "Rockchip HDMI"（接了带扬声器的 HDMI 显示器时），泰山派 3M 上还有 "Rockchip Headphones" 和
+   TaishanPi 3M 上还有 "Everest 8388 Audio Codec (RK3576 SAI)"。
+4. 声音设置里会出现 "Rockchip HDMI"（接了带扬声器的 HDMI 显示器时），TaishanPi 3M 上还有 "Rockchip Headphones" 和
    "Rockchip Microphone"。

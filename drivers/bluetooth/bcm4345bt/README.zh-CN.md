@@ -1,4 +1,4 @@
-# bcm4345bt：泰山派 3M 的蓝牙（Windows on ARM）
+# bcm4345bt：JLCLab (LCKFB) TaishanPi 3M 的蓝牙（Windows on ARM）
 
 [English](README.md) | 简体中文
 
@@ -7,12 +7,12 @@
 
 | 板子 | 状态 |
 |---|---|
-| 泰山派 3M（`RKCP4345`） | 已在 Windows 11 23H2 上板测试：配对和文件传输可用；没有语音（SCO），没有空闲省电 |
+| TaishanPi 3M（`RKCP4345`） | 已在 Windows 11 23H2 上板测试：配对和文件传输可用；没有语音（SCO），没有空闲省电 |
 | CM5-IO（`RKCP4362`） | Windows 10 22H2 和 Windows 11 23H2 板测：射频启动，蓝牙服务运行；没试过配对 |
 
 ## 绑定的设备
 
-`ACPI\RKCP4345`，由泰山派 3M 固件（edk2-rk3576 0.5.0 或更新）声明为 `\_SB.BTH0`，资源依次是：
+`ACPI\RKCP4345`，由 TaishanPi 3M 固件（edk2-rk3576 0.5.0 或更新）声明为 `\_SB.BTH0`，资源依次是：
 
 - `Memory32Fixed (0x2ad90000, 0x100)`：UART6 的寄存器；
 - `Interrupt { 114 }`：UART6，高电平触发；
@@ -27,7 +27,7 @@
 ArmSoM CM5 模组上的 BW3752-50B1 是一颗 BCM43752，Linux 的 btbcm 把它的蓝牙内核叫作 BCM4362A2。
 CM5-IO 的固件把它声明为 `\_SB.BTH0`，HID 为
 `RKCP4362`，四项资源和顺序都一样：UART4（`0x2ad70000`，`Interrupt { 112 }`）、BT_REG_ON 为
-GPIO1 PC7、BT_WAKE 为 GPIO1 PD4，和泰山派 3M 用的 GPIO 相同（ArmSoM-CM5-1V1 原理图第 17 页）。
+GPIO1 PC7、BT_WAKE 为 GPIO1 PD4，和 TaishanPi 3M 用的 GPIO 相同（ArmSoM-CM5-1V1 原理图第 17 页）。
 固件把 UART4 M1（GPIO1 PC2 到 PC5）切好复用，时钟设为 24 MHz。INF 把它绑到同一个驱动，
 `FirmwarePath` 设为 `BCM4362A2.hcd`；用 `install-firmware.ps1 -Chip 4362a2` 安装这个文件
 （80602 字节，armbian/firmware `db8cc456`，Ampak 的版本，没有给出许可）。还没在板子上试过：

@@ -2,12 +2,12 @@
 
 [English](README.md) | 简体中文
 
-立创为泰山派 3M 做的 10.1 英寸 800x1280 MIPI DSI 屏的触摸控制器。这是一个 KMDF 驱动，通过 I2C 读取控制器，
+立创为 JLCLab (LCKFB) TaishanPi 3M 做的 10.1 英寸 800x1280 MIPI DSI 屏的触摸控制器。这是一个 KMDF 驱动，通过 I2C 读取控制器，
 再通过 Virtual HID Framework（VHF）把它作为 HID 触摸屏交给 Windows。
 
 ## 绑定的设备
 
-`ACPI\RKCP9271`，由泰山派 3M 固件（edk2-rk3576）声明为 `\_SB.I2C0.TCH0`：
+`ACPI\RKCP9271`，由 TaishanPi 3M 固件（edk2-rk3576）声明为 `\_SB.I2C0.TCH0`：
 
 - `I2cSerialBusV2 (0x5d, 400 kHz, \_SB.I2C0)`，所以依赖 [rk3xi2c](../../i2c/rk3xi2c)；
 - `\_SB.GPI0` 上的 `GpioInt (Edge, ActiveLow, Exclusive, PullUp) { 21 }`（GPIO0_C5），所以依赖 [rk3xgpio](../../gpio/rk3xgpio)。
@@ -40,6 +40,6 @@ ACPI\RKCP9271   gt9271.sys  (this driver; class HIDClass)
 
 ## 状态
 
-已在泰山派 3M 上板测试：支持十点触摸（[硬件功能](../../../docs/features.zh-CN.md)）。如果它启动不了，日志行（`DbgPrintEx`，IHV driver 组件）以 `gt9271:` 开头。
+已在 TaishanPi 3M 上板测试：支持十点触摸（[硬件功能](../../../docs/features.zh-CN.md)）。如果它启动不了，日志行（`DbgPrintEx`，IHV driver 组件）以 `gt9271:` 开头。
 
 依据 Goodix GT9xx 寄存器说明和微软的 VHF、SPB 及触摸屏 HID 文档编写。没有使用 Linux goodix 驱动的代码。

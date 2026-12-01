@@ -25,7 +25,7 @@ Firmware support per board, edk2-rk3576 0.5.0 or later:
 
 | Board | Status |
 |---|---|
-| TaishanPi 3M | both options |
+| JLCLab (LCKFB) TaishanPi 3M | both options |
 | CM5-IO | both options, not tried on the board |
 | ROCK 4D | both options, not tried on the board |
 

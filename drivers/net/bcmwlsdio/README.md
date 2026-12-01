@@ -1,4 +1,4 @@
-# bcmwlsdio: BCM43456 and BCM43752 Wi-Fi bring-up (TaishanPi 3M, CM5-IO)
+# bcmwlsdio: BCM43456 and BCM43752 Wi-Fi bring-up (JLCLab (LCKFB) TaishanPi 3M, CM5-IO)
 
 KMDF function driver for the Broadcom BCM43456 in the AMPAK AP6256 module
 (TaishanPi 3M) and the BCM43752 in the BW3752-50B1 module (ArmSoM CM5 on

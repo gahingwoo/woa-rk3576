@@ -3,7 +3,7 @@
 [English](BROWSER-GPU.md) | 简体中文
 
 修好的 maliwddm（wddm-mali-g52 2df1808 或更新）上，Edge、Chrome 和 WebView2 不需要任何
-开关。它们通过 DirectComposition 渲染，1440p 下 60 fps（泰山派 3M 和 CM5-IO，2026-11-27）。
+开关。它们通过 DirectComposition 渲染，1440p 下 60 fps（JLCLab (LCKFB) TaishanPi 3M 和 CM5-IO，2026-11-27）。
 
 `setup\rk3576-browser-gpu.ps1` 的第 1 版把 `--disable-direct-composition` 加到了它们的
 启动入口上。这个开关从来没有起作用。加上它，Chromium 通过 ANGLE 的 blt 模型交换链呈现：

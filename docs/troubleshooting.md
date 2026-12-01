@@ -38,7 +38,7 @@ eMMC driver hits a WHEA error. Run `powercfg /h off`. The deploy script and
 
 ## The clock is wrong after every boot
 
-The TaishanPi 3M's RTC holds no valid time.
+The JLCLab (LCKFB) TaishanPi 3M's RTC holds no valid time.
 
 1. Set
    `HKLM\SYSTEM\CurrentControlSet\Control\TimeZoneInformation\RealTimeIsUniversal`

@@ -21,7 +21,7 @@ differing byte, and it says what the page holds instead:
 With `--dump DIR` each bad page is saved as a `.bin` file, so it can be
 searched for in Windows binaries later.
 
-It exists because a 1.3 GB file copied to the TaishanPi 3M eMMC once had
+It exists because a 1.3 GB file copied to the JLCLab (LCKFB) TaishanPi 3M eMMC once had
 one 4 KiB page replaced by a page of a Windows DLL; the tool turns such
 events into a rate that can be compared between changes.
 

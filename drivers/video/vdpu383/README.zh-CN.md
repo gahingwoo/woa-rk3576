@@ -12,7 +12,7 @@ RK3576 H.264/HEVC/VP9/AV1 解码器（RKVDEC，Rockchip 的叫法是 VDPU383）�
 
 | 编码格式 | 状态 |
 |---|---|
-| H.264 | 已上板（泰山派 3M）：六个一致性码流逐位一致，硬件错误为 0 |
+| H.264 | 已上板（JLCLab (LCKFB) TaishanPi 3M）：六个一致性码流逐位一致，硬件错误为 0 |
 | HEVC Main | 已上板：用连续缓冲区（`Iommu` 0）60/75 MATCH，14 个大码流分配失败；还没在 IOMMU 路径上重跑 |
 | VP9 profile 0/2 | 已上板：215/216；失败的那个（vp90-2-trac3849）已在生成代码里修正，尚未重跑 |
 | AV1 Main | 仅 CI（解析器和生成代码在 Linux 上用 `--null` 跑） |

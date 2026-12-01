@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-每块板子一条命令，每项检查一行 PASS / FAIL / SKIP / N-A，覆盖三块 RK3576 板子：立创泰山派 3M、ArmSoM CM5-IO 和
+每块板子一条命令，每项检查一行 PASS / FAIL / SKIP / N-A，覆盖三块 RK3576 板子：JLCLab (LCKFB) TaishanPi 3M、ArmSoM CM5-IO 和
 Radxa ROCK 4D。`regress.ps1` 在 Windows 11 23H2 下运行，`regress.sh` 在 Linux（Armbian、Fedora，设备树启动）下运行，
 `run-remote.sh` 在电脑上通过 SSH 运行其中之一，并把结果拷回来。
 
@@ -67,13 +67,13 @@ FAIL）、`"optional"`（缺失为 SKIP，用于不一定装配或不一定开�
 | `devmgr` | 除板子白名单外没有带问题代码的设备（22 即已禁用，不算问题）；ID 截到硬件 ID 为止 | Maskrom Studio 的首次启动自检 |
 | `gpu.driver` | `ACPI\RKCP7402` 绑定到 `maliwddm`，状态 OK | |
 | `gpu.wddm` | `\RK3576 GPU(*)\WDDM version` = 20；FAIL 时显示回退原因计数器 | maliwddm 计数器（`maliwddm-counters.cmd`） |
-| `gpu.clock` | `\RK3576 GPU(*)\Clock (MHz)`，或 Device Parameters 中的 `GpuClkHz`：泰山派 3M 为 702 MHz（775 mV 电压），其他为 594；GPU 降频时会写明原因 | |
+| `gpu.clock` | `\RK3576 GPU(*)\Clock (MHz)`，或 Device Parameters 中的 `GpuClkHz`：TaishanPi 3M 为 702 MHz（775 mV 电压），其他为 594；GPU 降频时会写明原因 | |
 | `gpu.temp` | `\RK3576 GPU(*)\Temperature (C)` 在 10 到 90 C 之间 | |
 | `display.mode` | 在用户会话中（`EnumDisplaySettings`）：当前模式是 59 或 60 Hz 下可选的最大模式，且运行在 59 或 60 Hz | |
 | `display.tdr` | 运行开始后系统日志中没有 Display 事件 4101（驱动重置）；最后评估 | |
 | `audio.hdmi`、`audio.analog` | 通过 MMDevice API 读取所有状态的端点（失败时退回 PnP 的在位端点）。HDMI：清单 `hdmiSai`（`ACPI\RKCP3004\6`）上 csaudiork3x 设备的活动播放端点，按 KS 筛选器（`topologyhdmi`）或名称（`HDMI` 或 `Digital Output`）识别；需要接带扬声器的显示器。模拟音频，在有 `analogCodec` 的板子上：编解码器（`ACPI\RKCP8388`）和 `analogSai` 上的 csaudiork3x 设备已启动；耳机孔空着时耳机端点不出现，所以只作提示，除非 `-Require jack`。没有 `analogCodec` 时：要有活动的耳机端点 | 清单的 `audio.*Endpoint`、`hdmiSai`、`analogSai`、`analogCodec` |
 | `net.ethernet`、`net.gateway` | `ACPI\RKCP6543` 上的网卡为 Up 且有 IPv4 地址；默认网关能 ping 通 | |
-| `net.wifi`、`net.bluetooth` | 仅泰山派 3M：一个 802.11 网卡（可选：驱动还在分支上）；`RKCP4345` 正常且有一个蓝牙设备正常 | |
+| `net.wifi`、`net.bluetooth` | 仅 TaishanPi 3M：一个 802.11 网卡（可选：驱动还在分支上）；`RKCP4345` 正常且有一个蓝牙设备正常 | |
 | `usb.controllers`、`usb.devices` | 至少两个 `ACPI\PNP0D10` xHCI 控制器正常；列出 USB 设备，CM5-IO 上必须有板载 Hub | |
 | `storage.emmc`、`storage.sd`、`storage.nvme` | `ACPI\RKCP0D40`（eMMC）、`ACPI\RKCPFE2C`（SD）下的磁盘，PCIe 上的磁盘（NVMe）；状态 Healthy | |
 | `storage.rw` | 以直写方式向系统盘写入 64 MiB（`-Quick` 时 16 MiB），读回，比较 SHA-256，删除 | Maskrom Studio 的自检 |
@@ -88,7 +88,7 @@ FAIL）、`"optional"`（缺失为 SKIP，用于不一定装配或不一定开�
 
 ### 各板的检查项
 
-| | 泰山派 3M | CM5-IO | ROCK 4D |
+| | TaishanPi 3M | CM5-IO | ROCK 4D |
 |---|---|---|---|
 | 设备管理器白名单 | EC20 的接口 4（`USB\VID_2C7C&PID_0125&MI_04`）；没有驱动的 Wi-Fi SDIO 功能 2、3（`SD\VID_02D0&PID_A9BF&FN_2`、`FN_3`） | 没有驱动的 Wi-Fi SDIO 功能 2、3（`SD\VID_02D0&PID_AAE8&FN_2`、`FN_3`） | AIC8800D80 USB Wi-Fi（`USB\VID_A69C`） |
 | GPU 频率 | 702 MHz | 594 MHz | 594 MHz |

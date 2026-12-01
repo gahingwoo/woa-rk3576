@@ -4,7 +4,7 @@ English | [简体中文](BROWSER-GPU.zh-CN.md)
 
 Edge, Chrome and WebView2 need no switch on the fixed maliwddm
 (wddm-mali-g52 2df1808 or later). They render through DirectComposition at
-60 fps at 1440p (TaishanPi 3M and CM5-IO, 2026-11-27).
+60 fps at 1440p (JLCLab (LCKFB) TaishanPi 3M and CM5-IO, 2026-11-27).
 
 Version 1 of `setup\rk3576-browser-gpu.ps1` added
 `--disable-direct-composition` to their launch paths. That switch never

@@ -27,7 +27,7 @@
 
 ## 每次启动后时间都不对
 
-泰山派 3M 的 RTC 里没有有效时间。
+JLCLab (LCKFB) TaishanPi 3M 的 RTC 里没有有效时间。
 
 1. 把 `HKLM\SYSTEM\CurrentControlSet\Control\TimeZoneInformation\RealTimeIsUniversal` 设为 1（REG_DWORD），让 Windows 把固件时钟当作 UTC。
 2. 把 Windows Time 服务设为自动启动。

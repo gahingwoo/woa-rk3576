@@ -2,7 +2,7 @@
 
 [English](video-decode.md) | 简体中文
 
-RK3576 VDPU383 在 Windows 下的计划。板子顺序：泰山派 3M，然后 CM5-IO，然后 ROCK 4D（同一颗 SoC，同一个固件选项）。调试驱动的安装和测试见 [vdpu383 README](../../drivers/video/vdpu383/README.zh-CN.md)。
+RK3576 VDPU383 在 Windows 下的计划。板子顺序：JLCLab (LCKFB) TaishanPi 3M，然后 CM5-IO，然后 ROCK 4D（同一颗 SoC，同一个固件选项）。调试驱动的安装和测试见 [vdpu383 README](../../drivers/video/vdpu383/README.zh-CN.md)。
 
 ## 决定：通过显示驱动做 D3D11 视频解码
 
@@ -26,7 +26,7 @@ KMDF 驱动 [vdpu383](../../drivers/video/vdpu383) 是调试用的试验台，�
 
 | | 目标 | 在哪里 | 状态 |
 |---|---|---|---|
-| V1 | 固件给 PD_VDEC 上电并声明 `ACPI\RKCP0383`；Windows 绑定 `vdpu383.sys`；寄存器可读 | edk2-rk3576、`drivers/video/vdpu383` | 板测（泰山派 3M） |
+| V1 | 固件给 PD_VDEC 上电并声明 `ACPI\RKCP0383`；Windows 绑定 `vdpu383.sys`；寄存器可读 | edk2-rk3576、`drivers/video/vdpu383` | 板测（TaishanPi 3M） |
 | V2 | `vdpu383test` 解码存好的 H.264，与参考 MD5 一致 | `tools/vdpu383test`、`drivers/video/vdpu383/lib` | 板测：六条一致性码流与 FFmpeg 一致，0 个硬件错误 |
 | V3a | 给 `UmdVideo` 列出的进程提供带 H.264 的 `ID3D11VideoDevice`，在播放器进程里通过 vdpu383 的 `UserAccess` 接口解码 | wddm-mali-g52 `video-decode`、woa-rk3576 `vdpu383-d3d11va` | 分支 |
 | V3b | 打开解码器 IOMMU，通过 maliwddm 解码；取代 V3a | wddm-mali-g52 `c2-decode-via-kmd`、woa-rk3576 `c2-decode-via-kmd` | 仅 CI：每次调用都是发给 maliwddm 的 escape，在 vdpu383.sys 的会话里执行（驱动 README）；零拷贝（导入）2026-11-26 板测通过 |

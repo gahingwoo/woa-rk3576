@@ -18,7 +18,7 @@ Expected:
   about 3 minutes (the hardware period is about 179 s; see edk2-rk3576
   `Wdat.aslc`), with no ResetSystem in the serial log before it. The next
   boot's log says "AcpiPlatform: watchdog: ... last reset WAS the watchdog"
-  only where the chip keeps its reset record. On the TaishanPi 3M the
+  only where the chip keeps its reset record. On the JLCLab (LCKFB) TaishanPi 3M the
   watchdog reset power-cycles the chip through the PMIC and the record is
   lost, so the log says "last reset cause unknown"
   (edk2-rk3576 PR #7; older firmware says "was not the watchdog" there).

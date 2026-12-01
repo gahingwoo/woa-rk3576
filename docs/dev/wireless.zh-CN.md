@@ -2,7 +2,7 @@
 
 [English](wireless.md) | 简体中文
 
-| | 泰山派 3M | CM5-IO |
+| | JLCLab (LCKFB) TaishanPi 3M | CM5-IO |
 |---|---|---|
 | 蓝牙 | 板测，用 [bcm4345bt](../../drivers/bluetooth/bcm4345bt)：能配对、传文件，没有语音（SCO） | 仅 CI（bcm4345bt，`RKCP4362`） |
 | Wi-Fi | SDIO 控制器（dwcmshc）和 [bcmwlsdio](../../drivers/net/bcmwlsdio) W3 于 2026-11-26 板测：固件能运行，还没有网络接口（[wifi.md](wifi.md)） | 仅 CI（bcmwlsdio BCM43752） |
@@ -13,7 +13,7 @@ bcm4345bt 自己驱动 UART，不另外用 SerCx2 UART 驱动，并把 HCI 链�
 
 ## 硬件
 
-| | 泰山派 3M | CM5-IO（CM5 核心板） |
+| | TaishanPi 3M | CM5-IO（CM5 核心板） |
 |---|---|---|
 | 模块 | AMPAK AP6256（Broadcom BCM43456） | Synaptics SYN43752（Wi-Fi 6） |
 | Wi-Fi 总线 | SDIO，`sdio: mmc@2a320000`（`rockchip,rk3576-dw-mshc`），4 位 | SDIO，同一个控制器 |
@@ -23,7 +23,7 @@ bcm4345bt 自己驱动 UART，不另外用 SerCx2 UART 驱动，并把 HCI 链�
 | 蓝牙 GPIO | shutdown GPIO1 PC7，host wake GPIO0 PB1，device wake GPIO1 PD4 | BT power GPIO1 PC7（不在 mainline 设备树里） |
 
 对 Wi-Fi，固件在 ACPI 里什么都不声明，也不给任何东西上电：Linux 通过 `mmc-pwrseq` 依次控制 Wi-Fi 的供电、复位和
-LPO 时钟。对泰山派 3M 上的蓝牙，固件声明了 `\_SB.BTH0`（`RKCP4345`），带 UART6、BT_REG_ON 和 BT_WAKE，配置了
+LPO 时钟。对 TaishanPi 3M 上的蓝牙，固件声明了 `\_SB.BTH0`（`RKCP4345`），带 UART6、BT_REG_ON 和 BT_WAKE，配置了
 UART 引脚复用并设置了它的时钟。
 
 ## Wi-Fi：写一个驱动要做什么
