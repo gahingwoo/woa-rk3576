@@ -935,6 +935,20 @@ jobs:
           path: ${{ env.NULLPKG }}
           if-no-files-found: error
 
+  deploy-size:
+    name: deploy-windows.cmd eMMC size decision (cmd.exe)
+    # The size check of tools/woa-deploy/deploy-windows.cmd on made-up byte
+    # counts, 32 to 128 GB parts included (12 digits, past set /a), through
+    # the script's own /sizecheck entry, so the test runs the shipped code.
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Size cases (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools\woa-deploy\tests\size-check.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'size-check.ps1 failed' }
+
   regress-linux:
     name: regression suite (shellcheck, regress.sh on made-up boards, dry runs under pwsh)
     # tools/regress: no board is reachable from CI, so the Linux suite runs

@@ -36,7 +36,7 @@ The ROCK 4D runs Windows from its NVMe drive.
 
 | Feature | Driver | CM5-IO | TaishanPi 3M | ROCK 4D | Note |
 |---|---|---|---|---|---|
-| eMMC (boot disk) | dwcsdhc | board-tested | board-tested | n/a | |
+| eMMC (boot disk) | dwcsdhc | board-tested | board-tested | n/a | 32 GB CM5, 64 GB TaishanPi 3M; 64 and 128 GB CM5, 32 and 128 GB TaishanPi 3M: CI only |
 | SD card | dwcmshc | board-tested | CI only | not tried | TaishanPi 3M: driver starts, no card tried |
 | NVMe | inbox stornvme | board-tested | n/a | board-tested | ROCK 4D: the boot disk |
 | USB-A | inbox usbxhci | board-tested | board-tested | not tried | |

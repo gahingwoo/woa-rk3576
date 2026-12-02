@@ -21,7 +21,7 @@ Windows 11 23H2（22631）。板测：在该板上实际跑通。仅 CI：CI 能
 
 | 功能 | 驱动 | CM5-IO | TaishanPi 3M | ROCK 4D | 备注 |
 |---|---|---|---|---|---|
-| eMMC（系统盘） | dwcsdhc | 板测 | 板测 | 无此硬件 | |
+| eMMC（系统盘） | dwcsdhc | 板测 | 板测 | 无此硬件 | 32 GB 的 CM5、64 GB 的 TaishanPi 3M；64、128 GB 的 CM5 和 32、128 GB 的 TaishanPi 3M：仅 CI |
 | SD 卡 | dwcmshc | 板测 | 仅 CI | 没试过 | TaishanPi 3M：驱动能启动，没插卡试过 |
 | NVMe | 系统自带 stornvme | 板测 | 无此硬件 | 板测 | ROCK 4D：系统盘 |
 | USB-A | 系统自带 usbxhci | 板测 | 板测 | 没试过 | |

@@ -11,8 +11,9 @@ rem this WinPE already runs the eMMC driver, so the disk is visible.
 rem
 rem What it does, in order, stopping at the first thing that is not as
 rem expected:
-rem   1. find the eMMC: exactly one disk whose PNP id starts SD\, 28-33 or 57-63 GB,
-rem      whose first partition is the firmware region: starts at sector 64,
+rem   1. find the eMMC: exactly one disk whose PNP id starts SD\ (USB and NVMe
+rem      disks do not), of 28 GB or more (32, 64 or 128 GB parts), whose
+rem      first partition is the firmware region: starts at sector 64,
 rem      64 MiB long (the layout CM5IO-emmc.img ships). That partition holds
 rem      the idblock and the UEFI firmware and is never touched.
 rem   2. find the Windows image: \install.wim or \sources\install.wim (or
@@ -24,8 +25,20 @@ rem      this stick, bcdboot, testsigning on in the new BCD, and BypassNRO
 rem      so OOBE does not insist on a network.
 rem
 rem Usage: from the WinPE command prompt, run this file from the stick.
+rem
+rem "deploy-windows.cmd /sizecheck <bytes>" only runs the size decision of
+rem step 1 on that byte count, prints GB=<n> and exits 0 when it would be
+rem taken, 1 when not. CI runs it (tools/woa-deploy/tests/size-check.ps1).
 rem ---------------------------------------------------------------------------
 setlocal enabledelayedexpansion
+
+if /i "%~1"=="/sizecheck" (
+  set "SIZE=%~2"
+  call :sizegb
+  set RC=!errorlevel!
+  echo GB=!GB!
+  exit /b !RC!
+)
 
 set HERE=%~dp0
 set DRIVERS=%~d0\woa-drivers
@@ -60,16 +73,7 @@ if not "%NDISK%"=="1" (
 
 set SIZE=
 for /f "tokens=2 delims==" %%a in ('wmic diskdrive where "Index=%DISK%" get Size /value ^| find "="') do for %%b in (%%a) do set SIZE=%%b
-rem 11 digits, and one of the eMMC sizes this has been written for: 28..33 GB
-rem (the CM5-IO's 32 GB part) or 57..63 GB (the TaishanPi 3M's 64 GB part,
-rem 62008590336 bytes). set /a is 32-bit, so compare the leading digits.
-if "!SIZE:~10,1!"=="" goto :badsize
-if not "!SIZE:~11,1!"=="" goto :badsize
-set /a GB=1!SIZE:~0,2!-100
-set SIZEOK=
-if %GB% GEQ 28 if %GB% LEQ 33 set SIZEOK=1
-if %GB% GEQ 57 if %GB% LEQ 63 set SIZEOK=1
-if not defined SIZEOK goto :badsize
+call :sizegb || goto :badsize
 
 set P0OFF=
 set P0SIZE=
@@ -264,13 +268,33 @@ echo menu should offer "Windows Boot Manager"; if it does not, pick the eMMC.
 goto :end
 
 :badsize
-echo Disk %DISK% is %SIZE% bytes, not a 28-33 GB or 57-63 GB eMMC this is written for.
+echo Disk %DISK% is %SIZE% bytes. Windows needs an eMMC of at least 28 GB.
 goto :fail
 :badfw
 echo Disk %DISK% partition 1 starts at %P0OFF% and is %P0SIZE% bytes long.
 echo The firmware region should start at 32768 and be 67076096 bytes. This is
 echo not the layout this script expects, so it will not touch the disk.
 goto :fail
+:sizegb
+rem In: SIZE, a byte count as wmic gives it. Out: GB, the whole GB (1e9
+rem bytes) in it, and exit 0 when it is 28 GB or more. set /a is 32-bit and
+rem a byte count from 100 GB up has 12 digits, so GB is the digits before
+rem the last nine, never the bytes. No upper bound: the CM5 and the
+rem TaishanPi 3M come with 32, 64 or 128 GB, and the SD\ PNP id and the
+rem firmware partition are what make the disk the eMMC.
+set GB=
+if "!SIZE!"=="" exit /b 1
+set NONDIG=!SIZE!
+for %%d in (0 1 2 3 4 5 6 7 8 9) do if defined NONDIG set NONDIG=!NONDIG:%%d=!
+if defined NONDIG exit /b 1
+if "!SIZE:~0,1!"=="0" exit /b 1
+rem Under 1 GB (fewer than 10 digits), or 1e16 bytes and up (nonsense).
+if "!SIZE:~9,1!"=="" exit /b 1
+if not "!SIZE:~16,1!"=="" exit /b 1
+set /a GB=!SIZE:~0,-9!
+if !GB! LSS 28 exit /b 1
+exit /b 0
+
 :faillog
 echo Something failed. Full log follows; it is also in %LOG%.
 type "%LOG%"
