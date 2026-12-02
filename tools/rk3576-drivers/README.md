@@ -5,7 +5,7 @@ English | [简体中文](README.zh-CN.md)
 Every Windows driver for the RK3576 boards in one zip,
 `rk3576-drivers-arm64-<version>.zip`, with one version and one install
 script. Maskrom Studio installs it for the chosen board. Get it from
-[release 0.6.2](https://github.com/gahingwoo/woa-rk3576/releases/tag/0.6.2)
+[release 0.6.3](https://github.com/gahingwoo/woa-rk3576/releases/tag/0.6.3)
 (the [`ci` pre-release](https://github.com/gahingwoo/woa-rk3576/releases/tag/ci)
 has the untested build of `main`).
 
