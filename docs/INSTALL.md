@@ -84,7 +84,7 @@ The script's log is `woa-deploy\deploy.log` on the stick.
 
 ## What the script does
 
-1. Finds the eMMC (the one `SD\` disk of 28 to 33 GB, or 57 to 63 GB) and
+1. Finds the eMMC (the one `SD\` disk, at least 28 GB) and
    checks that its first partition is the firmware (offset 32768, length
    67076096). Anything else and it stops without writing.
 2. Finds the image, lists its editions, and refuses non-ARM64 images and
@@ -118,13 +118,15 @@ installation from WinPE without erasing it. Other ways:
 
 ### ArmSoM CM5-IO
 
-- The eMMC is 29 GB.
+- The CM5 module has 32, 64 or 128 GB of eMMC; Windows gets all of it
+  after the firmware partition. Only the 32 GB one (29 GB in Windows) is
+  board-tested; 64 and 128 GB are CI only.
 - Windows sees the NVMe; the script leaves it alone.
 
 ### JLCLab (LCKFB) TaishanPi 3M
 
-- The eMMC is 62008590336 bytes; the WinPE image of release 0.1.1 and later
-  accepts it.
+- The eMMC is 32, 64 or 128 GB. The 64 GB one (62008590336 bytes) is
+  board-tested; 32 and 128 GB are CI only.
 - The firmware has to be on the eMMC. With the firmware on an SD card the
   script stops, because it then sees two SD/eMMC disks.
 - Writing the firmware's whole image replaces LCKFB's stock system, which
