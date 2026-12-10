@@ -23,16 +23,19 @@ Environment:
 #pragma hdrstop
 #include <acpiutil.hpp>
 #include <ntimage.h>
+#include <ntstrsafe.h>
 
 #include "dwcsdhc.h"
+#include "rk_emmc_soc.h"
+#include "../../include/rk_soc_km.h"
 
 extern "C" IMAGE_DOS_HEADER __ImageBase;
 
 static PDRIVER_OBJECT s_pDriverObject;
 
 //
-// CCLK_SRC_EMMC in the RK3576 CRU. One controller, so one mapping for the
-// driver's lifetime. Never mapped in crashdump mode: that copy runs at
+// The eMMC card clock select in the CRU (rk_emmc_soc.h). One controller, so
+// one mapping for the driver's lifetime. Never mapped in crashdump mode: that copy runs at
 // HIGH_LEVEL, where the memory manager is off limits, and borrows this
 // mapping from the running copy through s_CrashdumpShare instead.
 //
@@ -353,9 +356,15 @@ Routine Description:
         return;
     }
 
+    if (((PSDHC_EXTENSION)PrivateExtension)->RkEmmc == NULL) {
+        return;
+    }
+
     s_CrashdumpShare.Version = DWCSDHC_CRASHDUMP_SHARE_VERSION;
-    s_CrashdumpShare.CruPhysical = RK3576_CRU_CLKSEL_CON89;
+    s_CrashdumpShare.CruPhysical = ((PSDHC_EXTENSION)PrivateExtension)->RkEmmc->ClkSelPa;
     s_CrashdumpShare.CruClkSel = s_CruClkSel;
+    s_CrashdumpShare.SocIndex =
+        (ULONG)(((PSDHC_EXTENSION)PrivateExtension)->RkEmmc - RkEmmcSocTable);
     s_CrashdumpShare.Self = &s_CrashdumpShare;
     KeMemoryBarrier();
     s_CrashdumpShare.Magic = DWCSDHC_CRASHDUMP_SHARE_MAGIC;
@@ -364,7 +373,8 @@ Routine Description:
 static
 volatile ULONG *
 SdhcCrashdumpBorrowCru(
-    _In_ PVOID PrivateExtension
+    _In_ PVOID PrivateExtension,
+    _Out_ const RK_EMMC_SOC **RkEmmc
     )
 
 /*++
@@ -376,9 +386,12 @@ Routine Description:
     s_CrashdumpShare is at the same offset in both), and take the CRU mapping
     it published. Reads only; nothing is mapped, allocated or locked.
 
+    *RkEmmc is set to this copy's entry for the same controller (same build,
+    same table), or NULL.
+
 Return value:
 
-    The running driver's mapping of CRU_CLKSEL_CON89, or NULL.
+    The running driver's mapping of the eMMC clock select, or NULL.
 
 --*/
 
@@ -390,7 +403,9 @@ Return value:
     PIMAGE_NT_HEADERS OwnHeaders;
     ULONG_PTR Offset;
     const volatile DWCSDHC_CRASHDUMP_SHARE *Share;
+    ULONG SocIndex;
 
+    *RkEmmc = NULL;
     DriverObject = SdhcMiniportDriverObject(PrivateExtension);
     if (DriverObject == NULL) {
         return NULL;
@@ -426,12 +441,19 @@ Return value:
     Share = (const volatile DWCSDHC_CRASHDUMP_SHARE *)(Base + Offset);
     if ((Share->Magic != DWCSDHC_CRASHDUMP_SHARE_MAGIC) ||
         (Share->Version != DWCSDHC_CRASHDUMP_SHARE_VERSION) ||
-        (Share->Self != (const DWCSDHC_CRASHDUMP_SHARE *)(Base + Offset)) ||
-        (Share->CruPhysical != RK3576_CRU_CLKSEL_CON89)) {
+        (Share->Self != (const DWCSDHC_CRASHDUMP_SHARE *)(Base + Offset))) {
 
         return NULL;
     }
 
+    SocIndex = Share->SocIndex;
+    if ((SocIndex >= RK_EMMC_SOC_COUNT) ||
+        (Share->CruPhysical != RkEmmcSocTable[SocIndex].ClkSelPa)) {
+
+        return NULL;
+    }
+
+    *RkEmmc = &RkEmmcSocTable[SocIndex];
     return Share->CruClkSel;
 }
 
@@ -624,6 +646,75 @@ Return value:
                   sizeof(SdhcExtension->Capabilities));
 }
 
+static
+const RK_EMMC_SOC *
+SdhcIdentifyController(
+    _In_ PVOID PrivateExtension,
+    _In_ PHYSICAL_ADDRESS PhysicalBase
+    )
+
+/*++
+
+Routine Description:
+
+    Running driver only, at PASSIVE_LEVEL, before anything outside the
+    controller's own registers is mapped. Find this controller in
+    rk_emmc_soc.h from its ACPI hardware ID (which says the SoC) and its
+    register base. A controller that is not there is refused, with the
+    reason in the System event log: this driver would otherwise write the
+    clock select of a SoC it is not running on, which on another SoC can
+    be DRAM.
+
+Return value:
+
+    The table entry, or NULL.
+
+--*/
+
+{
+    WCHAR Ids[RK_SOC_HWID_CHARS];
+    ULONG IdChars;
+    WCHAR Text[160];
+    PSDPORT_SLOT_EXTENSION Slot;
+    PDEVICE_OBJECT Fdo;
+    const RK_EMMC_SOC *Entry;
+    NTSTATUS Status;
+    int Hid;
+
+    Slot = CONTAINING_RECORD(PrivateExtension,
+                             SDPORT_SLOT_EXTENSION,
+                             PrivateExtension);
+
+    Fdo = (Slot->Miniport != NULL) ?
+        (PDEVICE_OBJECT)Slot->Miniport->ConfigurationInfo.DeviceObject : NULL;
+
+    Status = RkSocQueryHardwareIds(Fdo, Ids, &IdChars);
+    Hid = NT_SUCCESS(Status) ?
+        RkSocMatchHid((const RK_SOC_WCHAR *)Ids, IdChars, RkEmmcSocHids,
+                      (unsigned int)ARRAYSIZE(RkEmmcSocHids)) : -1;
+
+    if (Hid < 0) {
+        (VOID)RtlStringCchPrintfW(Text, ARRAYSIZE(Text),
+            L"dwcsdhc: not started: hardware ID %ws (0x%08X) names no eMMC "
+            L"controller this driver knows, so the SoC is unknown",
+            NT_SUCCESS(Status) ? Ids : L"?", Status);
+        RkSocLogRefusal(Fdo, STATUS_NOT_SUPPORTED, Text);
+        return NULL;
+    }
+
+    Entry = RkEmmcSocFind(RkEmmcSocHids[Hid], (ULONGLONG)PhysicalBase.QuadPart);
+    if (Entry == NULL) {
+        (VOID)RtlStringCchPrintfW(Text, ARRAYSIZE(Text),
+            L"dwcsdhc: not started: %S at 0x%I64X is not an eMMC controller "
+            L"this driver knows; nothing outside its registers was touched",
+            RkEmmcSocHids[Hid], PhysicalBase.QuadPart);
+        RkSocLogRefusal(Fdo, STATUS_NOT_SUPPORTED, Text);
+        return NULL;
+    }
+
+    return Entry;
+}
+
 NTSTATUS
 SdhcSlotInitialize(
     _In_ PVOID PrivateExtension,
@@ -688,14 +779,27 @@ Return value:
     SdhcExtension->CrashdumpMode = CrashdumpMode;
 
     //
-    // Map CCLK_SRC_EMMC. It lies outside this device's _CRS, and sdport gives
-    // a miniport no way to evaluate the _DSM that would set it.
+    // Which SoC, which controller: refuse one the table does not know before
+    // anything outside its registers is mapped. The dump copy cannot ask
+    // (HIGH_LEVEL) and takes the running driver's answer below.
+    //
+
+    if (!CrashdumpMode) {
+        SdhcExtension->RkEmmc = SdhcIdentifyController(PrivateExtension, PhysicalBase);
+        if (SdhcExtension->RkEmmc == NULL) {
+            return STATUS_NOT_SUPPORTED;
+        }
+    }
+
+    //
+    // Map the card clock select. It lies outside this device's _CRS, and
+    // sdport gives a miniport no way to evaluate the _DSM that would set it.
     //
 
     if (!CrashdumpMode && (s_CruClkSel == NULL)) {
         PHYSICAL_ADDRESS CruClkSel;
 
-        CruClkSel.QuadPart = RK3576_CRU_CLKSEL_CON89;
+        CruClkSel.QuadPart = (LONGLONG)SdhcExtension->RkEmmc->ClkSelPa;
         s_CruClkSel = (volatile ULONG *)MmMapIoSpaceEx(CruClkSel,
                                                        sizeof(ULONG),
                                                        PAGE_READWRITE | PAGE_NOCACHE);
@@ -711,7 +815,15 @@ Return value:
     } else {
         ULONG EmmcControl;
 
-        SdhcExtension->CruClkSel = SdhcCrashdumpBorrowCru(PrivateExtension);
+        SdhcExtension->CruClkSel = SdhcCrashdumpBorrowCru(PrivateExtension,
+                                                          &SdhcExtension->RkEmmc);
+
+        if ((SdhcExtension->RkEmmc == NULL) ||
+            (SdhcExtension->RkEmmc->ControllerBase !=
+             (ULONGLONG)PhysicalBase.QuadPart)) {
+
+            SdhcExtension->CruClkSel = NULL;
+        }
 
         //
         // Nothing published: crash dumps are off (Parameters\CrashDump is
@@ -834,6 +946,16 @@ Return value:
     //
 
     if (CrashdumpMode) {
+        Capabilities->Supported.SDR50 = 0;
+        Capabilities->Supported.DDR50 = 0;
+        Capabilities->Supported.SDR104 = 0;
+    }
+
+    //
+    // A SoC whose table entry says high speed only (rk_emmc_soc.h).
+    //
+
+    if (SdhcExtension->RkEmmc->NoUhs) {
         Capabilities->Supported.SDR50 = 0;
         Capabilities->Supported.DDR50 = 0;
         Capabilities->Supported.SDR104 = 0;
@@ -1777,7 +1899,6 @@ DwcSdhcRkSetClock(
     )
 {
     ULONG FrequencyHz;
-    ULONG Divider;
     ULONG Value;
 
     FrequencyHz = TargetFrequencyKhz * 1000;
@@ -1791,50 +1912,19 @@ DwcSdhcRkSetClock(
     // so NULL here only happens in the running driver if mapping failed.
     //
 
-    if (SdhcExtension->CruClkSel != NULL) {
+    if ((SdhcExtension->CruClkSel != NULL) && (SdhcExtension->RkEmmc != NULL)) {
 
         //
         // Take the parent that gets closest to the requested rate without
         // going over it, rounding each divider up so the card is never
-        // clocked faster than asked. 52 MHz gives GPLL / 23 = 51.65 MHz,
-        // 200 MHz gives CPLL / 5, and 400 kHz gives xin24m / 60.
+        // clocked faster than asked (RkEmmcClockSelect). RK3576: 52 MHz
+        // gives GPLL / 23 = 51.65 MHz, 200 MHz gives CPLL / 5, and 400 kHz
+        // gives xin24m / 60. RK3566 has fixed taps: 52 MHz gives cpll_50m,
+        // 400 kHz the 375 kHz one. Nothing reaches a rate this low: the
+        // slowest clock there is.
         //
 
-        static const ULONG ParentHz[] = {
-            RK3576_CRU_EMMC_PARENT_GPLL,
-            RK3576_CRU_EMMC_PARENT_CPLL,
-            RK3576_CRU_EMMC_PARENT_24M
-        };
-        ULONG BestHz = 0;
-        ULONG BestMux = 2;
-        ULONG Mux;
-
-        Divider = RK3576_CRU_EMMC_DIV_MAX;
-        for (Mux = 0; Mux < ARRAYSIZE(ParentHz); Mux++) {
-            ULONG Div = (ParentHz[Mux] + FrequencyHz - 1) / FrequencyHz;
-            ULONG Hz;
-
-            if (Div < 1) {
-                Div = 1;
-            }
-            if (Div > RK3576_CRU_EMMC_DIV_MAX) {
-                continue;
-            }
-
-            Hz = ParentHz[Mux] / Div;
-            if ((Hz <= FrequencyHz) && (Hz > BestHz)) {
-                BestHz = Hz;
-                BestMux = Mux;
-                Divider = Div;
-            }
-        }
-
-        //
-        // Nothing reaches a rate this low: the slowest clock there is.
-        //
-
-        Value = RK3576_CRU_EMMC_MUX(BestMux);
-        Value |= RK3576_CRU_EMMC_WRITE_MASK | RK3576_CRU_EMMC_DIV(Divider);
+        Value = RkEmmcClockSelect(SdhcExtension->RkEmmc, FrequencyHz);
         WRITE_REGISTER_ULONG((volatile ULONG *)SdhcExtension->CruClkSel, Value);
     }
 

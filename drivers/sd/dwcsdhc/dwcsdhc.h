@@ -98,31 +98,22 @@ Environment:
 #define DWCMSHC_MISC_INTCLK_EN                       (1 << 1)
 
 //
-// RK3576: the card clock comes from CCLK_SRC_EMMC in the CRU, programmed
-// directly. RK3588 asks EL3 for it through a Rockchip SiP call, and the BL31
-// this board ships does not implement that service.
+// The card clock comes from the CRU, programmed directly: which register,
+// its fields and its parents depend on the SoC, and live in rk_emmc_soc.h
+// (RK3576: CRU_CLKSEL_CON(89) at 0x27200464; RK3566: CRU_CLKSEL_CON(28) at
+// 0xFDD20170). RK3588 asks EL3 for it through a Rockchip SiP call, and the
+// BL31 the RK3576 boards ship does not implement that service.
 //
-// CRU_CLKSEL_CON(89): [15:14] mux, [13:8] divider - 1, upper half is the
-// write mask.
-//
-// The mux parents are the full PLL outputs: 0 = GPLL, 1 = CPLL, 2 = xin24m
-// (RK3576 TRM clk_gpll_mux / clk_cpll_mux / xin_osc0_func; mainline Linux
-// clk-rk3576.c lists gpll, cpll, xin24m). GPLL runs at 1188 MHz and CPLL at
-// 1000 MHz, as rk3576.dtsi and U-Boot SPL set them. GPLL was read back on a
-// TaishanPi 3M on 2026-11-13: GPLL_CON0 0xC6, CON1 0x42, 24 MHz * 198 / 4.
+// RK3576: the mux parents are the full PLL outputs: 0 = GPLL, 1 = CPLL,
+// 2 = xin24m (RK3576 TRM clk_gpll_mux / clk_cpll_mux / xin_osc0_func;
+// mainline Linux clk-rk3576.c lists gpll, cpll, xin24m). GPLL runs at 1188
+// MHz and CPLL at 1000 MHz, as rk3576.dtsi and U-Boot SPL set them. GPLL was
+// read back on a TaishanPi 3M on 2026-11-13: GPLL_CON0 0xC6, CON1 0x42,
+// 24 MHz * 198 / 4.
 //
 // This file used to treat mux 0 as a 400 MHz tap. A 52 MHz request became
 // GPLL / 8 = 148.5 MHz, and files written to the eMMC came back different.
 //
-
-#define RK3576_CRU_CLKSEL_CON89         0x27200464
-#define RK3576_CRU_EMMC_WRITE_MASK      0xFF000000
-#define RK3576_CRU_EMMC_MUX(_m)         (((ULONG)(_m)) << 14)
-#define RK3576_CRU_EMMC_DIV(_n)         ((((ULONG)(_n)) - 1) << 8)
-#define RK3576_CRU_EMMC_DIV_MAX         64
-#define RK3576_CRU_EMMC_PARENT_GPLL     1188000000UL
-#define RK3576_CRU_EMMC_PARENT_CPLL     1000000000UL
-#define RK3576_CRU_EMMC_PARENT_24M      24000000UL
 
 //
 // Bits defined in DWCMSHC_EMMC_CONTROL
@@ -1444,6 +1435,14 @@ typedef struct _SDHC_EXTENSION {
 
     volatile ULONG *CruClkSel;
 
+    //
+    // This controller's entry in rk_emmc_soc.h: the SoC, the clock select
+    // register and how to fill it. Set by SdhcSlotInitialize, which refuses
+    // a controller the table does not know.
+    //
+
+    const struct _RK_EMMC_SOC *RkEmmc;
+
 } SDHC_EXTENSION, *PSDHC_EXTENSION;
 
 //
@@ -1458,13 +1457,14 @@ typedef struct _SDHC_EXTENSION {
 //
 
 #define DWCSDHC_CRASHDUMP_SHARE_MAGIC   0x504D4443  // 'CDMP'
-#define DWCSDHC_CRASHDUMP_SHARE_VERSION 1
+#define DWCSDHC_CRASHDUMP_SHARE_VERSION 2
 
 typedef struct _DWCSDHC_CRASHDUMP_SHARE {
     volatile ULONG Magic;
     ULONG Version;
     ULONGLONG CruPhysical;
     volatile ULONG *CruClkSel;
+    ULONG SocIndex;                     // the running driver's RkEmmcSocTable entry
     const struct _DWCSDHC_CRASHDUMP_SHARE *Self;
 } DWCSDHC_CRASHDUMP_SHARE, *PDWCSDHC_CRASHDUMP_SHARE;
 
