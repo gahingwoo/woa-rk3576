@@ -18,6 +18,9 @@
 ;                  gives it this _HID (with _CID PRP0001) from 2026-11-24;
 ;                  older firmware names it PRP0001, which this INF does not
 ;                  match on purpose: PRP0001 is generic.
+;   ACPI\RKCP0809  \_SB.I2C0.PMIC  RK809 PMIC on RK3566 boards (TaishanPi
+;                  1M, edk2-rk356x). The firmware sets the rails; nothing
+;                  for Windows to do.
 ;   ACPI\RKCP3005  \_SB.PINC       pin controller (IOC). The firmware sets
 ;                  the pins Windows drivers rely on. Same firmware note.
 ;   ACPI\HISI0031  \_SB.UAR2       UART2, a DesignWare UART that inbox
@@ -55,6 +58,7 @@ PnpLockdown = 1
 [Standard.NTARM64.10.0...16299]
 %HYM8563.DeviceDesc% = Null_Inst, ACPI\HYMB0001
 %RK806.DeviceDesc%   = Null_Inst, ACPI\RKCP0806
+%RK809.DeviceDesc%   = Null_Inst, ACPI\RKCP0809
 %PINC.DeviceDesc%    = Null_Inst, ACPI\RKCP3005
 %UART2.DeviceDesc%   = Null_Inst, ACPI\HISI0031
 %PCIEDBI.DeviceDesc% = Null_Inst, ACPI\AMZN0001
@@ -70,6 +74,7 @@ SPSVCINST_ASSOCSERVICE = 0x00000002
 ProviderName       = "woa-rk3576"
 HYM8563.DeviceDesc = "HYM8563 real-time clock (not used by Windows)"
 RK806.DeviceDesc   = "RK806 power management IC (managed by the firmware)"
+RK809.DeviceDesc   = "RK809 power management IC (managed by the firmware)"
 PINC.DeviceDesc    = "RK3576 pin controller (managed by the firmware)"
 UART2.DeviceDesc   = "RK3576 UART2 (no Windows driver)"
 PCIEDBI.DeviceDesc = "RK3576 PCIe controller registers (not used by Windows)"
