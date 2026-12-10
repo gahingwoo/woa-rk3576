@@ -159,10 +159,10 @@ Environment:
 #define MSHC_INT_SDIO_RK                            MSHC_INT_SDIO(MSHC_RK_SDIO_IRQ_INDEX)
 
 //
-// RK3576 sdio: mmc@2a320000 (rk3576.dtsi), the controller the TaishanPi 3M's
-// AP6256 Wi-Fi is on.  The SD slot is sdmmc: mmc@2a310000.
+// Which controller is the SDIO (Wi-Fi) one, per SoC, is in rk_mshc_soc.h:
+// on RK3576 sdio: mmc@2a320000 (rk3576.dtsi), the controller the TaishanPi
+// 3M's AP6256 Wi-Fi is on; the SD slot is sdmmc: mmc@2a310000.
 //
-#define RK3576_SDIO_PHYS_BASE                       0x2A320000ULL
 #define MSHC_INT_EBE                                (0x1 << 15)           // End-bit error (read)/Write no CRC
 #define MSHC_INT_ACD                                (0x1 << 14)           // Auto command done
 #define MSHC_INT_SBE                                (0x1 << 13)           // Start-bit error
@@ -493,6 +493,13 @@ typedef enum _MSHC_PLATFORM_TYPE {
 typedef struct _MSHC_PLATFORM_INFO {
     MSHC_PLATFORM_TYPE Type;
     MSHC_PLATFORM_CAPABILITIES Capabilities;
+
+    //
+    // The device's ACPI HID, as an index into RkMshcSocHids (rk_mshc_soc.h),
+    // found by MshcMiniportInitialize. With the register base it picks the
+    // controller's entry, and so the SoC.
+    //
+    ULONG RkHid;
 } MSHC_PLATFORM_INFO, *PMSHC_PLATFORM_INFO;
 
 typedef struct _MSHC_PLATFORM_INFO_LIST_ENTRY {
@@ -561,17 +568,27 @@ struct _MSHC_EXTENSION {
     ULONG BusFrequencyKhz;
 
     //
-    // RK3576: CCLK_SRC_SDMMC0 in the CRU (NULL in crashdump mode), and the
-    // card clock it was last set to, which the internal phase maths needs.
+    // This controller's entry in rk_mshc_soc.h (SoC, clock select, phase
+    // registers), set by MshcSlotInitialize, which refuses a controller the
+    // table does not know.
+    //
+    const struct _RK_MSHC_SOC *RkMshc;
+
+    //
+    // The card clock select in the CRU (RK3576: CCLK_SRC_SDMMC0 or
+    // CCLK_SRC_SDIO), and on SoCs whose phases are CRU clocks (RK3566) the
+    // drive/sample phase pair, all NULL in crashdump mode; and the card clock
+    // it was last set to, which the phase maths needs.
     //
     volatile ULONG *RkCruClkSel;
+    volatile ULONG *RkCruPhase;
     ULONG RkCardClockHz;
 
     //
-    // RK3576: TRUE on the SDIO controller (sdio: mmc@2a320000), which takes
-    // its card clock from CCLK_SRC_SDIO and carries SDIO card interrupts.
-    // Everything SDIO-specific in this driver is gated on it, so the SD slot
-    // behaves exactly as before.
+    // TRUE on the SDIO controller (RK3576 sdio: mmc@2a320000, RK3566
+    // sdmmc1), which carries SDIO card interrupts. Everything SDIO-specific
+    // in this driver is gated on it, so the SD slot behaves exactly as
+    // before.
     //
     BOOLEAN IsSdio;
 

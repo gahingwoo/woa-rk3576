@@ -28,6 +28,7 @@ Environment:
 
 #include "dwcmshc.h"
 #include "rockchip_ops.h"
+#include "rk_mshc_soc.h"
 
 #define NUM_PHASES              360
 #define BAD_PHASES_TO_SKIP      20
@@ -40,75 +41,38 @@ Environment:
 #define PHASE_TO_RANGE_INDEX(_Phase, _NumPhases) \
         DIV_CEIL((_Phase) * (_NumPhases), 360)
 
-#define CRU_SD_CLKGEN_DIV   2
-
 //
 // Defined in dwcmshc.cpp.
 //
 extern BOOLEAN gCrashdumpMode;
 
 //
-// RK3576 differs from RK3588 in two ways that matter here, and the BL31 this
-// board ships does not implement the Rockchip SiP SD/MMC service the RK3588
-// driver calls:
+// The card clock and the drive/sample phases, per SoC, are in
+// rk_mshc_soc.h, with where each value comes from. In short:
 //
-//  - the card clock comes from CCLK_SRC_SDMMC0 in the CRU, programmed here
-//    directly (mainline clk-rk3576.c: CLKSEL_CON(105), mux [14:13] over
-//    gpll/cpll/xin24m, divider [12:7]);
-//  - the drive and sample phases live in the controller's own TIMING_CON0/1
-//    (mainline dw_mmc-rockchip.c sets internal_phase for rk3576), not in CRU
-//    phase clocks.
+//  - RK3576 (whose BL31 does not implement the Rockchip SiP SD/MMC service
+//    the RK3588 driver calls): the card clock comes from CCLK_SRC_SDMMC0 /
+//    CCLK_SRC_SDIO in the CRU, programmed here directly, and the drive and
+//    sample phases live in the controller's own TIMING_CON0/1 (mainline
+//    dw_mmc-rockchip.c sets internal_phase for rk3576), not in CRU phase
+//    clocks.
+//  - RK3566/RK3568: CLK_SDMMC0/1 in the CRU (a mux over fixed taps, no
+//    divider) and the phases in the CRU's SDMMCn_CON0/1.
 //
-// Parent rates are the ones TF-A's rk3576_clk.c programs.
-//
-
-#define RK3576_CRU_CLKSEL_CON105        0x272004A4
-#define RK3576_SDMMC_MUX_SHIFT          13
-#define RK3576_SDMMC_DIV_SHIFT          7
-#define RK3576_SDMMC_WRITE_MASK         (((0x3UL << RK3576_SDMMC_MUX_SHIFT) | \
-                                          (0x3FUL << RK3576_SDMMC_DIV_SHIFT)) << 16)
-#define RK3576_SDMMC_DIV_MAX            64
-
-//
-// The SDIO controller (sdio: mmc@2a320000) has its own card clock,
-// CCLK_SRC_SDIO (mainline clk-rk3576.c: CLKSEL_CON(104), mux [7:6] over the
-// same gpll/cpll/xin24m, divider [5:0]).  Only this register differs; the
-// fixed divide-by-two and the internal phases are the same.
-//
-#define RK3576_CRU_CLKSEL_CON104        0x272004A0
-#define RK3576_SDIO_MUX_SHIFT           6
-#define RK3576_SDIO_DIV_SHIFT           0
-#define RK3576_SDIO_WRITE_MASK          (((0x3UL << RK3576_SDIO_MUX_SHIFT) | \
-                                          (0x3FUL << RK3576_SDIO_DIV_SHIFT)) << 16)
 
 #define MSHC_TIMING_CON0                0x130   // drive phase
 #define MSHC_TIMING_CON1                0x134   // sample phase
-#define ROCKCHIP_MMC_DELAY_SEL          (1UL << 10)
-#define ROCKCHIP_MMC_DELAYNUM_OFFSET    2
-#define ROCKCHIP_MMC_DELAY_ELEMENT_PSEC 60
-#define ROCKCHIP_MMC_TIMING_FIELD       0x0FFEUL        // bits [11:1]
-
-static const ULONG Rk3576SdmmcParentHz[] = {
-    1188000000,     // 0: GPLL
-    1000000000,     // 1: CPLL
-    24000000        // 2: xin24m
-};
 
 static
 NTSTATUS
-MshcRk3576SetPhase(
+MshcRkSetPhase(
     _In_ PMSHC_EXTENSION MshcExtension,
     _In_ BOOLEAN Sample,
     _In_ ULONG Degrees
     )
 {
     ULONG Rate;
-    ULONG Nineties;
-    ULONG Remainder;
-    ULONG64 Delay;
-    ULONG64 Denominator;
-    ULONG DelayNum;
-    ULONG RawValue;
+    ULONG Value;
 
     //
     // The card clock, i.e. the CRU rate after the fixed divide-by-two.
@@ -118,31 +82,32 @@ MshcRk3576SetPhase(
         return STATUS_INVALID_DEVICE_STATE;
     }
 
-    Degrees %= 360;
-    Nineties = Degrees / 90;
-    Remainder = Degrees % 90;
-
     //
-    // Same arithmetic as mainline rockchip_mmc_set_internal_phase(): the
-    // remainder as a fraction of a clock period, in 60 ps delay elements.
-    //
-    Delay = 10000000ULL * Remainder;
-    Denominator = (ULONG64)(Rate / 1000) * 36 * (ROCKCHIP_MMC_DELAY_ELEMENT_PSEC / 10);
-    Delay = (Delay + Denominator / 2) / Denominator;
-    DelayNum = (Delay > 255) ? 255 : (ULONG)Delay;
-
-    RawValue = DelayNum ? ROCKCHIP_MMC_DELAY_SEL : 0;
-    RawValue |= DelayNum << ROCKCHIP_MMC_DELAYNUM_OFFSET;
-    RawValue |= Nineties;
-
-    //
-    // FIELD_PREP_WM16(GENMASK(11, 1), RawValue): into bits [11:1], with the
+    // Same arithmetic as mainline rockchip_mmc_set_internal_phase() and
+    // clk-mmc-phase.c (RkMmcPhaseValue): the remainder as a fraction of a
+    // clock period, in 60 ps delay elements, into bits [11:1] with the
     // matching write-enable bits in the upper half.
     //
+    Value = RkMmcPhaseValue(Rate, Degrees);
+
+    if ((MshcExtension->RkMshc != NULL) && (MshcExtension->RkMshc->PhasePa != 0)) {
+        //
+        // Phases are CRU clocks on this SoC: drive, then sample, 4 bytes
+        // apart. Not mapped in crashdump mode.
+        //
+        if (MshcExtension->RkCruPhase == NULL) {
+            return STATUS_NOT_SUPPORTED;
+        }
+        WRITE_REGISTER_ULONG(
+            (volatile ULONG *)(MshcExtension->RkCruPhase + (Sample ? 1 : 0)),
+            Value);
+        return STATUS_SUCCESS;
+    }
+
     MshcWriteRegister(
         MshcExtension,
         Sample ? MSHC_TIMING_CON1 : MSHC_TIMING_CON0,
-        ((RawValue << 1) & ROCKCHIP_MMC_TIMING_FIELD) | (ROCKCHIP_MMC_TIMING_FIELD << 16));
+        Value);
 
     return STATUS_SUCCESS;
 }
@@ -154,26 +119,43 @@ MshcRockchipSetClock(
     ULONG FrequencyKhz
     )
 {
-    ULONG TargetHz;
-    ULONG BestHz;
-    ULONG BestMux;
-    ULONG BestDiv;
-    ULONG Mux;
+    const RK_MSHC_SOC *Soc;
+    ULONG Value;
+    unsigned int CardHz;
 
     //
-    // Map CCLK_SRC_SDMMC0 on first use. It lies outside this device's _CRS.
-    // Not in crashdump mode, where the memory manager is off limits: there the
-    // clock stays where the running system left it, which is why crashdump to
-    // an SD card is not supported on RK3576.
+    // MshcSlotInitialize refuses a controller with no table entry; this is
+    // only a second line.
+    //
+    Soc = MshcExtension->RkMshc;
+    if (Soc == NULL) {
+        return STATUS_NOT_SUPPORTED;
+    }
+
+    //
+    // Map the card clock select (and the CRU phase pair where the SoC has
+    // one) on first use. They lie outside this device's _CRS. Not in
+    // crashdump mode, where the memory manager is off limits: there the
+    // clock stays where the running system left it, which is why crashdump
+    // to an SD card is not supported.
     //
     if ((MshcExtension->RkCruClkSel == NULL) && !gCrashdumpMode) {
         PHYSICAL_ADDRESS CruClkSel;
 
-        CruClkSel.QuadPart = MshcExtension->IsSdio ? RK3576_CRU_CLKSEL_CON104
-                                                   : RK3576_CRU_CLKSEL_CON105;
+        CruClkSel.QuadPart = (LONGLONG)Soc->ClkSelPa;
         MshcExtension->RkCruClkSel = (volatile ULONG *)MmMapIoSpaceEx(
             CruClkSel,
             sizeof(ULONG),
+            PAGE_READWRITE | PAGE_NOCACHE);
+    }
+
+    if ((Soc->PhasePa != 0) && (MshcExtension->RkCruPhase == NULL) && !gCrashdumpMode) {
+        PHYSICAL_ADDRESS CruPhase;
+
+        CruPhase.QuadPart = (LONGLONG)Soc->PhasePa;
+        MshcExtension->RkCruPhase = (volatile ULONG *)MmMapIoSpaceEx(
+            CruPhase,
+            2 * sizeof(ULONG),
             PAGE_READWRITE | PAGE_NOCACHE);
     }
 
@@ -187,56 +169,14 @@ MshcRockchipSetClock(
 
     //
     // The controller sees the CRU rate divided by two. Pick the parent and
-    // divider that come closest to the target without exceeding it.
+    // divider that come closest to the target without exceeding it; below
+    // what the slowest setting reaches, go as low as the hardware allows
+    // (RkMshcClockSelect).
     //
-    TargetHz = FrequencyKhz * 1000 * CRU_SD_CLKGEN_DIV;
-    BestHz = 0;
-    BestMux = 2;
-    BestDiv = RK3576_SDMMC_DIV_MAX;
+    Value = RkMshcClockSelect(Soc, FrequencyKhz, &CardHz);
+    WRITE_REGISTER_ULONG((volatile ULONG *)MshcExtension->RkCruClkSel, Value);
 
-    for (Mux = 0; Mux < ARRAYSIZE(Rk3576SdmmcParentHz); Mux++) {
-        ULONG ParentHz = Rk3576SdmmcParentHz[Mux];
-        ULONG Div = (ParentHz + TargetHz - 1) / TargetHz;
-        ULONG Hz;
-
-        if (Div < 1) {
-            Div = 1;
-        }
-        if (Div > RK3576_SDMMC_DIV_MAX) {
-            Div = RK3576_SDMMC_DIV_MAX;
-        }
-
-        Hz = ParentHz / Div;
-        if ((Hz <= TargetHz) && (Hz > BestHz)) {
-            BestHz = Hz;
-            BestMux = Mux;
-            BestDiv = Div;
-        }
-    }
-
-    if (BestHz == 0) {
-        //
-        // Below what the crystal reaches with the largest divider: go as low
-        // as the hardware allows.
-        //
-        BestHz = Rk3576SdmmcParentHz[BestMux] / BestDiv;
-    }
-
-    if (MshcExtension->IsSdio) {
-        WRITE_REGISTER_ULONG(
-            (volatile ULONG *)MshcExtension->RkCruClkSel,
-            RK3576_SDIO_WRITE_MASK |
-            (BestMux << RK3576_SDIO_MUX_SHIFT) |
-            ((BestDiv - 1) << RK3576_SDIO_DIV_SHIFT));
-    } else {
-        WRITE_REGISTER_ULONG(
-            (volatile ULONG *)MshcExtension->RkCruClkSel,
-            RK3576_SDMMC_WRITE_MASK |
-            (BestMux << RK3576_SDMMC_MUX_SHIFT) |
-            ((BestDiv - 1) << RK3576_SDMMC_DIV_SHIFT));
-    }
-
-    MshcExtension->RkCardClockHz = BestHz / CRU_SD_CLKGEN_DIV;
+    MshcExtension->RkCardClockHz = CardHz;
 
     //
     // Never faster than asked, so the controller's own divider stays at
@@ -247,17 +187,16 @@ MshcRockchipSetClock(
     MSHC_LOG_INFO(
         MshcExtension->LogHandle,
         MshcExtension,
-        "Card clock %u kHz asked, %u Hz set (mux %u, div %u)",
+        "Card clock %u kHz asked, %u Hz set (clock select 0x%08X)",
         FrequencyKhz,
         MshcExtension->RkCardClockHz,
-        BestMux,
-        BestDiv);
+        Value);
 
     if (FrequencyKhz <= 400) {
-        (VOID)MshcRk3576SetPhase(MshcExtension, TRUE, SAMPLE_PHASE_DEFAULT);
+        (VOID)MshcRkSetPhase(MshcExtension, TRUE, SAMPLE_PHASE_DEFAULT);
     }
 
-    (VOID)MshcRk3576SetPhase(MshcExtension, FALSE, (FrequencyKhz >= 100000) ? 180 : 90);
+    (VOID)MshcRkSetPhase(MshcExtension, FALSE, (FrequencyKhz >= 100000) ? 180 : 90);
 
     return STATUS_SUCCESS;
 }
@@ -306,6 +245,10 @@ MshcRockchipCleanup(
         MmUnmapIoSpace((PVOID)MshcExtension->RkCruClkSel, sizeof(ULONG));
         MshcExtension->RkCruClkSel = NULL;
     }
+    if (MshcExtension->RkCruPhase != NULL) {
+        MmUnmapIoSpace((PVOID)MshcExtension->RkCruPhase, 2 * sizeof(ULONG));
+        MshcExtension->RkCruPhase = NULL;
+    }
 }
 
 NTSTATUS
@@ -338,7 +281,7 @@ MshcRockchipExecuteTuning(
     // Try each phase and extract good ranges.
     //
     for (Index = 0; Index < NUM_PHASES;) {
-        Status = MshcRk3576SetPhase(
+        Status = MshcRkSetPhase(
             MshcExtension,
             TRUE,
             RANGE_INDEX_TO_PHASE(Index, NUM_PHASES));
@@ -407,7 +350,7 @@ MshcRockchipExecuteTuning(
             "All phases good - using default phase %d",
             SAMPLE_PHASE_DEFAULT);
 
-        Status = MshcRk3576SetPhase(
+        Status = MshcRkSetPhase(
             MshcExtension,
             TRUE,
             SAMPLE_PHASE_DEFAULT);
@@ -466,7 +409,7 @@ MshcRockchipExecuteTuning(
         "Successfully tuned phase to %d",
         RANGE_INDEX_TO_PHASE(MiddlePhase, NUM_PHASES));
 
-    Status = MshcRk3576SetPhase(
+    Status = MshcRkSetPhase(
         MshcExtension,
         TRUE,
         RANGE_INDEX_TO_PHASE(MiddlePhase, NUM_PHASES));

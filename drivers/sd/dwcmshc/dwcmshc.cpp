@@ -29,6 +29,9 @@ Environment:
 #include "dwcmshc.tmh"
 
 #include "dwcmshc.h"
+#include "rk_mshc_soc.h"
+#include "../../include/rk_soc_km.h"
+#include <ntstrsafe.h>
 
 #include "rockchip_ops.h"
 
@@ -316,7 +319,7 @@ MshcSlotInitialize(
     //
     MshcExtension->PhysicalAddress = (PVOID)PhysicalBase.QuadPart;
     MshcExtension->BaseAddress = VirtualBase;
-    MshcExtension->IsSdio = ((ULONGLONG)PhysicalBase.QuadPart == RK3576_SDIO_PHYS_BASE);
+    MshcExtension->IsSdio = RkMshcSocIsSdioBase((ULONGLONG)PhysicalBase.QuadPart);
 
     //
     // Check whether the driver is in crashdump mode.
@@ -419,6 +422,41 @@ MshcSlotInitialize(
             "Platform info not found!");
         goto Exit;
     }
+
+    //
+    // Which SoC, which controller (rk_mshc_soc.h): the HID found at
+    // MshcMiniportInitialize and this register base. Refuse a pair the
+    // table does not know: its clock select would be a guess, and on
+    // another SoC the guess can be DRAM.
+    //
+    MshcExtension->RkMshc = NULL;
+    if (MshcExtension->PlatformInfo->RkHid < RK_MSHC_SOC_HID_COUNT) {
+        MshcExtension->RkMshc = RkMshcSocFind(
+            RkMshcSocHids[MshcExtension->PlatformInfo->RkHid],
+            (ULONGLONG)PhysicalBase.QuadPart);
+    }
+    if (MshcExtension->RkMshc == NULL) {
+        Status = STATUS_NOT_SUPPORTED;
+        MSHC_LOG_ERROR(
+            MshcExtension->LogHandle,
+            MshcExtension,
+            "Controller at 0x%p is not one this driver knows for its HID",
+            PVOID(PhysicalBase.QuadPart));
+        if (!CrashdumpMode) {
+            WCHAR Text[160];
+
+            (VOID)RtlStringCchPrintfW(Text, ARRAYSIZE(Text),
+                L"dwcmshc: not started: %S at 0x%I64X is not an SD/SDIO "
+                L"controller this driver knows; nothing outside its registers "
+                L"was touched",
+                (MshcExtension->PlatformInfo->RkHid < RK_MSHC_SOC_HID_COUNT) ?
+                    RkMshcSocHids[MshcExtension->PlatformInfo->RkHid] : "?",
+                PhysicalBase.QuadPart);
+            RkSocLogRefusal(MiniportFdo, STATUS_NOT_SUPPORTED, Text);
+        }
+        goto Exit;
+    }
+    MshcExtension->IsSdio = (BOOLEAN)(MshcExtension->RkMshc->IsSdio != 0);
 
     //
     // Get supported platform operations.
@@ -3897,6 +3935,34 @@ MshcMiniportInitialize(
     }
 
     RtlCopyMemory(&Entry->PlatformInfo, &PlatformDriverData->Info, sizeof(MSHC_PLATFORM_INFO));
+
+    //
+    // The ACPI HID says which SoC this is (rk_mshc_soc.h). One the table
+    // does not name is refused here, before the slot is set up.
+    //
+    {
+        WCHAR Ids[RK_SOC_HWID_CHARS];
+        ULONG IdChars;
+        int Hid;
+
+        Status = RkSocQueryHardwareIds(Entry->MiniportFdo, Ids, &IdChars);
+        Hid = NT_SUCCESS(Status) ?
+            RkSocMatchHid((const RK_SOC_WCHAR *)Ids, IdChars, RkMshcSocHids,
+                          (unsigned int)RK_MSHC_SOC_HID_COUNT) : -1;
+        if (Hid < 0) {
+            WCHAR Text[160];
+
+            (VOID)RtlStringCchPrintfW(Text, ARRAYSIZE(Text),
+                L"dwcmshc: not started: hardware ID %ws (0x%08X) names no "
+                L"SD/SDIO controller this driver knows, so the SoC is unknown",
+                NT_SUCCESS(Status) ? Ids : L"?", Status);
+            RkSocLogRefusal(Entry->MiniportFdo, STATUS_NOT_SUPPORTED, Text);
+            Status = STATUS_NOT_SUPPORTED;
+            goto Exit;
+        }
+        Entry->PlatformInfo.RkHid = (ULONG)Hid;
+        MSHC_LOG_INFO(DriverLogHandle, NULL, "HID %s", RkMshcSocHids[Hid]);
+    }
 
     Status = MshcQueryAcpiPlatformCapabilities(Pdo, &Entry->PlatformInfo.Capabilities);
     if (!NT_SUCCESS(Status)) {
