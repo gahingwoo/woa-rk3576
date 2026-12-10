@@ -319,7 +319,7 @@ MshcSlotInitialize(
     //
     MshcExtension->PhysicalAddress = (PVOID)PhysicalBase.QuadPart;
     MshcExtension->BaseAddress = VirtualBase;
-    MshcExtension->IsSdio = RkMshcSocIsSdioBase((ULONGLONG)PhysicalBase.QuadPart);
+    MshcExtension->IsSdio = (BOOLEAN)(RkMshcSocIsSdioBase((ULONGLONG)PhysicalBase.QuadPart) != 0);
 
     //
     // Check whether the driver is in crashdump mode.
