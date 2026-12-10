@@ -24,7 +24,7 @@ RkAdcFillInfoLocked(
                   (ctx->Polling ? RK3X_SARADC_FLAG_POLLING : 0) |
                   (ctx->Stopped ? RK3X_SARADC_FLAG_STOPPED : 0);
     info->Channels = RKADC_CHANNELS;
-    info->Bits = RKADC_BITS;
+    info->Bits = ctx->Bits;
     info->VrefMicrovolts = ctx->VrefMicrovolts;
     info->PollIntervalMs = ctx->PollMs;
     info->KeysChannel = ctx->HaveKeys ? ctx->KeysChannel : RK3X_SARADC_NO_CHANNEL;
@@ -106,7 +106,7 @@ RkAdcEvtIoDeviceControl(
         if (NT_SUCCESS(status)) {
             out->Channel = channel;
             out->Raw = raw;
-            out->Microvolts = SaradcRawToMicrovolts(raw, ctx->VrefMicrovolts, RKADC_BITS);
+            out->Microvolts = SaradcRawToMicrovolts(raw, ctx->VrefMicrovolts, ctx->Bits);
             info = sizeof(*out);
         }
         break;

@@ -1,9 +1,12 @@
 /*
- * driver.c - RK3576 SARADC (successive-approximation ADC) for Windows
+ * driver.c - Rockchip SARADC (successive-approximation ADC) for Windows
  *
- * A KMDF function driver for ACPI\RKCP0ADC, the SARADC at 0x2AE00000 that
- * the edk2-rk3576 firmware describes (Saradc.asl).  It does three things,
- * all from what the board's _DSD says is wired to the ADC:
+ * A KMDF function driver for ACPI\RKCP0ADC, the RK3576 SARADC at 0x2AE00000
+ * that the edk2-rk3576 firmware describes (Saradc.asl), and ACPI\RKCP6ADC,
+ * the RK3566 one at 0xFE720000 (edk2-rk356x Saradc.asl).  saradc_soc.h has
+ * the two, and which register layout each has; a device whose HID and base
+ * are not in that table is refused.  It does three things, all from what
+ * the board's _DSD says is wired to the ADC:
  *
  *   adc-keys   a resistor-ladder button group on one channel, sampled every
  *              poll interval and reported as HID buttons through vhf.sys
@@ -23,6 +26,10 @@
  * The converter, from RK3576 TRM V1.2 Part 1 chapter 18 and Linux
  * drivers/iio/adc/rockchip_saradc.c (rockchip_saradc_start_v2, read_v2):
  * single mode, one channel per conversion, completion seen in END_INT_ST.
+ * The RK3566's v1 converter (rockchip_saradc_start_v1, read_v1,
+ * power_down_v1): channel, power and interrupt enable in CTRL, completion
+ * seen in CTRL's interrupt status, powered down (which clears it) after
+ * the read.  Linux resets neither between conversions.
  * The end-of-conversion interrupt status is polled, not taken as an
  * interrupt: a conversion at the firmware's 1 MHz converter clock takes
  * about 60 us, and the driver converts at most two channels every 100 ms.
@@ -50,6 +57,8 @@
 
 #include "rk3xsaradc.h"
 #include <acpiioct.h>
+#include <ntstrsafe.h>
+#include "../../include/rk_soc_km.h"
 
 DRIVER_INITIALIZE DriverEntry;
 EVT_WDF_DRIVER_DEVICE_ADD RkAdcEvtDeviceAdd;
@@ -94,6 +103,56 @@ RkAdcResetLocked(
     return status;
 }
 
+/*
+ * v1 (RK3566/RK3568), as Linux does it: 8 converter clocks from power-up to
+ * start, then channel, power and interrupt enable in one write; the end of
+ * conversion shows in CTRL [6] whether or not the interrupt is taken (it is
+ * not: completion is polled, as for v2); the value is read, then CTRL is
+ * written 0, which powers the converter down and clears the status.  The
+ * status is cleared before the start too, so a stale one is never taken
+ * for this conversion.
+ */
+_IRQL_requires_(PASSIVE_LEVEL)
+static
+NTSTATUS
+RkAdcConvertV1Locked(
+    _In_ PRKADC_CONTEXT ctx,
+    _In_ ULONG channel,
+    _Out_ PULONG raw
+    )
+{
+    ULONG waited;
+
+    ctx->LastChannel = channel;
+
+    RKADC_WRITE(ctx, SARADC1_CTRL, 0);
+    RKADC_WRITE(ctx, SARADC1_DLY_PU_SOC, 8);
+    RKADC_WRITE(ctx, SARADC1_CTRL,
+                SARADC1_CTRL_POWER | (channel & SARADC1_CTRL_CHANNEL) | SARADC1_CTRL_INT_EN);
+
+    for (waited = 0; waited < RKADC_CONV_TIMEOUT_US; waited += 2) {
+        if (RKADC_READ(ctx, SARADC1_CTRL) & SARADC1_CTRL_INT_ST) {
+            break;
+        }
+        KeStallExecutionProcessor(2);
+    }
+    if (waited >= RKADC_CONV_TIMEOUT_US) {
+        RKADC_WRITE(ctx, SARADC1_CTRL, 0);
+        ctx->Timeouts++;
+        ctx->TimeoutsInRow++;
+        RKADC_LOG("channel %u: no end of conversion in %u us (STAS 0x%08X)",
+                  channel, RKADC_CONV_TIMEOUT_US, RKADC_READ(ctx, SARADC1_STAS));
+        return STATUS_IO_TIMEOUT;
+    }
+
+    *raw = RKADC_READ(ctx, SARADC1_DATA) & ((1u << ctx->Bits) - 1);
+    RKADC_WRITE(ctx, SARADC1_CTRL, 0);
+    ctx->LastRaw[channel] = *raw;
+    ctx->Conversions++;
+    ctx->TimeoutsInRow = 0;
+    return STATUS_SUCCESS;
+}
+
 _IRQL_requires_(PASSIVE_LEVEL)
 NTSTATUS
 RkAdcConvertLocked(
@@ -111,6 +170,10 @@ RkAdcConvertLocked(
     }
     if (channel >= RKADC_CHANNELS) {
         return STATUS_INVALID_PARAMETER;
+    }
+
+    if (ctx->Soc != NULL && ctx->Soc->Layout == SaradcLayoutV1) {
+        return RkAdcConvertV1Locked(ctx, channel, raw);
     }
 
     if (ctx->HaveReset && channel != ctx->LastChannel) {
@@ -159,7 +222,9 @@ RkAdcQuiesceLocked(
     _In_ PRKADC_CONTEXT ctx
     )
 {
-    if (ctx->Regs != NULL) {
+    if (ctx->Regs != NULL && ctx->Soc != NULL && ctx->Soc->Layout == SaradcLayoutV1) {
+        RKADC_WRITE(ctx, SARADC1_CTRL, 0);
+    } else if (ctx->Regs != NULL) {
         RKADC_WRITE(ctx, SARADC_END_INT_EN, SARADC_END_INT << 16);
         RKADC_WRITE(ctx, SARADC_END_INT_ST, SARADC_END_INT);
     }
@@ -263,7 +328,7 @@ RkAdcEvtTimer(
     if (ctx->HaveKeys) {
         status = RkAdcConvertLocked(ctx, ctx->KeysChannel, &raw);
         if (NT_SUCCESS(status)) {
-            keysUv = SaradcRawToMicrovolts(raw, ctx->VrefMicrovolts, RKADC_BITS);
+            keysUv = SaradcRawToMicrovolts(raw, ctx->VrefMicrovolts, ctx->Bits);
             haveKeysSample = TRUE;
             /* No key counts until the keys have been seen released: a
              * key held through boot, or a converter reading 0 V, must not
@@ -287,7 +352,7 @@ RkAdcEvtTimer(
             status = RkAdcConvertLocked(ctx, ctx->JackChannel, &raw);
         }
         if (NT_SUCCESS(status)) {
-            ULONG uv = SaradcRawToMicrovolts(raw, ctx->VrefMicrovolts, RKADC_BITS);
+            ULONG uv = SaradcRawToMicrovolts(raw, ctx->VrefMicrovolts, ctx->Bits);
             if (SaradcJackStep(&ctx->Jack, uv, nowMs)) {
                 ctx->JackMicrovolts = uv;
                 ctx->JackSequence++;
@@ -322,6 +387,24 @@ RkAdcEvtTimer(
 
 /* ------------------------------------------------------------ PnP and power */
 
+/* The device's HID as an index into SaradcSocHids, or -1. */
+_IRQL_requires_(PASSIVE_LEVEL)
+static
+int
+RkAdcMatchHid(
+    _In_ WDFDEVICE Device
+    )
+{
+    WCHAR ids[RK_SOC_HWID_CHARS];
+    ULONG chars;
+
+    if (!NT_SUCCESS(RkSocQueryHardwareIds(WdfDeviceWdmGetPhysicalDevice(Device), ids, &chars))) {
+        return -1;
+    }
+    return RkSocMatchHid((const RK_SOC_WCHAR *)ids, chars, SaradcSocHids,
+                         (unsigned int)SARADC_SOC_HID_COUNT);
+}
+
 NTSTATUS
 RkAdcEvtPrepareHardware(
     _In_ WDFDEVICE Device,
@@ -333,8 +416,11 @@ RkAdcEvtPrepareHardware(
     PCM_PARTIAL_RESOURCE_DESCRIPTOR res;
     ULONG i, count;
     NTSTATUS status;
+    int hid;
 
     UNREFERENCED_PARAMETER(ResourcesRaw);
+
+    hid = RkAdcMatchHid(Device);
 
     count = WdfCmResourceListGetCount(ResourcesTranslated);
     for (i = 0; i < count; i++) {
@@ -343,8 +429,24 @@ RkAdcEvtPrepareHardware(
             /* The interrupt in _CRS is not used: completion is polled. */
             continue;
         }
-        if (res->u.Memory.Length < SARADC_REGS_MIN) {
-            RKADC_LOG("register window 0x%X bytes, need 0x%X", res->u.Memory.Length, SARADC_REGS_MIN);
+        /* Which SoC, which layout: nothing is mapped for a pair the table
+         * does not know. */
+        ctx->Soc = (hid >= 0) ?
+            SaradcSocFind(SaradcSocHids[hid], (unsigned long long)res->u.Memory.Start.QuadPart) : NULL;
+        if (ctx->Soc == NULL) {
+            WCHAR text[160];
+
+            (VOID)RtlStringCchPrintfW(text, ARRAYSIZE(text),
+                L"rk3xsaradc: not started: %S at 0x%I64X is not a SARADC this "
+                L"driver knows, so its register layout is unknown",
+                (hid >= 0) ? SaradcSocHids[hid] : "unknown hardware ID",
+                res->u.Memory.Start.QuadPart);
+            RkSocLogRefusal(WdfDeviceWdmGetDeviceObject(Device), STATUS_NOT_SUPPORTED, text);
+            return STATUS_NOT_SUPPORTED;
+        }
+        ctx->Bits = ctx->Soc->Bits;
+        if (res->u.Memory.Length < ctx->Soc->RegsMin) {
+            RKADC_LOG("register window 0x%X bytes, need 0x%X", res->u.Memory.Length, ctx->Soc->RegsMin);
             return STATUS_DEVICE_CONFIGURATION_ERROR;
         }
         ctx->RegsLength = PAGE_SIZE;
@@ -361,13 +463,19 @@ RkAdcEvtPrepareHardware(
 
     RkAdcReadConfig(ctx);
 
-    /* The reset Linux does at probe, and the test that RSTC exists. */
+    /* The reset Linux does at probe, and the test that RSTC exists.  v1
+     * needs none between conversions, and its firmware declares none. */
     WdfWaitLockAcquire(ctx->Lock, NULL);
-    status = RkAdcResetLocked(ctx);
-    ctx->HaveReset = (BOOLEAN)NT_SUCCESS(status);
+    if (ctx->Soc->Layout == SaradcLayoutV1) {
+        status = STATUS_SUCCESS;
+        ctx->HaveReset = FALSE;
+    } else {
+        status = RkAdcResetLocked(ctx);
+        ctx->HaveReset = (BOOLEAN)NT_SUCCESS(status);
+    }
     ctx->LastChannel = RK3X_SARADC_NO_CHANNEL;
     WdfWaitLockRelease(ctx->Lock);
-    if (!ctx->HaveReset) {
+    if (!ctx->HaveReset && ctx->Soc->Layout != SaradcLayoutV1) {
         RKADC_LOG("no controller reset (RSTC: 0x%08X); reading more than one channel "
                   "may give wrong values on channel 1", status);
     }
@@ -520,6 +628,7 @@ RkAdcEvtDeviceAdd(
     ctx->KeysChannel = RK3X_SARADC_NO_CHANNEL;
     ctx->JackChannel = RK3X_SARADC_NO_CHANNEL;
     ctx->LastChannel = RK3X_SARADC_NO_CHANNEL;
+    ctx->Bits = RKADC_BITS;
     for (i = 0; i < RKADC_CHANNELS; i++) {
         ctx->LastRaw[i] = 0xFFFFFFFFu;
     }

@@ -1,5 +1,5 @@
 /*
- * rk3xsaradc.h - RK3576 SARADC driver, shared declarations
+ * rk3xsaradc.h - Rockchip SARADC driver (RK3576, RK3566), shared declarations
  *
  * Copyright (c) 2026 Ga Hing Woo <gahing@gahingwoo.com>
  * SPDX-License-Identifier: GPL-2.0-only
@@ -14,6 +14,7 @@
 
 #include "rk3xsaradc_ioctl.h"
 #include "saradc_logic.h"
+#include "saradc_soc.h"
 
 #define RKADC_POOL_TAG          'cdAR'
 
@@ -21,9 +22,11 @@
     DbgPrintEx(DPFLTR_IHVDRIVER_ID, DPFLTR_ERROR_LEVEL, "rk3xsaradc: " fmt "\n", __VA_ARGS__)
 
 /*
- * Registers, RK3576 TRM V1.2 Part 1 chapter 18 (the "v2" layout of Linux
+ * v2 registers, RK3576 TRM V1.2 Part 1 chapter 18 (the "v2" layout of Linux
  * drivers/iio/adc/rockchip_saradc.c, which RK3576 shares with RK3588 and
  * RK3528).  Registers with a write-enable half take the mask in [31:16].
+ * The v1 layout of RK3566/RK3568 is in saradc_soc.h, with the table that
+ * says which SoC has which.
  */
 #define SARADC_CONV_CON         0x000
 #define SARADC_T_PD_SOC         0x004
@@ -38,10 +41,9 @@
 #define SARADC_CONV_SINGLE      0x20u       /* [5] single_pd_mode */
 #define SARADC_END_INT          0x01u
 #define SARADC_DATA_MASK        0xFFFu
-#define SARADC_REGS_MIN         0x140       /* through DATA7 */
 
 #define RKADC_CHANNELS          8u
-#define RKADC_BITS              12u
+#define RKADC_BITS              12u          /* v2; the table gives each SoC's */
 #define RKADC_DEFAULT_VREF_UV   1800000u     /* vref-supply of every RK3576 board: vcca_1v8 */
 #define RKADC_DEFAULT_POLL_MS   100u         /* adc-keys poll-interval of the boards' trees */
 #define RKADC_MIN_POLL_MS       20u
@@ -63,6 +65,8 @@ typedef struct _RKADC_CONTEXT {
     WDFDEVICE Device;
     PUCHAR Regs;
     SIZE_T RegsLength;
+    const SARADC_SOC *Soc;          /* which SoC, which layout (saradc_soc.h) */
+    ULONG Bits;                     /* resolution, from Soc */
     WDFWAITLOCK Lock;               /* the converter, the state below */
     WDFTIMER Timer;
     WDFWORKITEM JackWork;
