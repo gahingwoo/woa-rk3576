@@ -1,0 +1,64 @@
+;
+; rk809codec.inf - the audio codec of the RK809 PMIC (RK3566 boards)
+;
+; Target: Windows on ARM64. Binds ACPI\RKCP6809, the codec half of the RK809
+; that edk2-rk356x declares on the TaishanPi 1M (\_SB.I2C0.CODC, I2C0 0x20).
+; The RK809 is the I2S slave of I2S1 (rk3xi2sbus, ACPI\RKCP6004, and
+; csaudiork3x); this driver powers its class D speaker path up in D0 and
+; down in D3. Needs rk3xi2c on the bus.
+;
+; Copyright (c) 2026 Ga Hing Woo <gahing@gahingwoo.com>
+; SPDX-License-Identifier: GPL-2.0-only
+;
+
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = Media
+ClassGuid   = {4d36e96c-e325-11ce-bfc1-08002be10318}
+Provider    = %ProviderName%
+DriverVer   = ; set by stampinf during build
+CatalogFile = rk809codec.cat
+PnpLockdown = 1
+
+[DestinationDirs]
+DefaultDestDir = 13
+
+[SourceDisksNames]
+1 = %DiskName%,,,""
+
+[SourceDisksFiles]
+rk809codec.sys = 1
+
+[Manufacturer]
+%ProviderName% = Standard,NTARM64.10.0...16299
+
+[Standard.NTARM64.10.0...16299]
+%RK809C.DeviceDesc% = RK809C_Inst,ACPI\RKCP6809
+
+[RK809C_Inst.NT]
+CopyFiles = RK809C_CopyFiles
+
+[RK809C_CopyFiles]
+rk809codec.sys
+
+[RK809C_Inst.NT.Services]
+AddService = rk809codec,0x00000002,RK809C_Service
+
+[RK809C_Service]
+DisplayName   = %RK809C.SvcDesc%
+ServiceType   = 1 ; SERVICE_KERNEL_DRIVER
+StartType     = 3 ; SERVICE_DEMAND_START
+ErrorControl  = 1 ; SERVICE_ERROR_NORMAL
+ServiceBinary = %13%\rk809codec.sys
+
+[RK809C_Inst.NT.Wdf]
+KmdfService = rk809codec, RK809C_wdfsect
+
+[RK809C_wdfsect]
+KmdfLibraryVersion = 1.31
+
+[Strings]
+ProviderName       = "woa-rk3576"
+DiskName           = "RK809 Codec Installation Disk"
+RK809C.DeviceDesc  = "Rockchip RK809 Audio Codec"
+RK809C.SvcDesc     = "Rockchip RK809 Audio Codec Driver"

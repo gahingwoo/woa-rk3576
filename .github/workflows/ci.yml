@@ -1466,6 +1466,7 @@ jobs:
           - { name: pwrkey, proj: drivers/input/rk806pwrkey/rk806pwrkey.vcxproj }
           - { name: leds, proj: drivers/leds/rkled/rkled.vcxproj }
           - { name: eeprom, proj: drivers/misc/rkeeprom/rkeeprom.vcxproj }
+          - { name: rk809codec, proj: drivers/audio/codecs/rk809/rk809codec.vcxproj }
           - { name: eepromtool, proj: tools/eeprom/eeprom.vcxproj }
           - { name: wdthang, proj: tools/wdthang/wdthang.vcxproj }
           - { name: wifi, proj: drivers/net/bcmwlsdio/bcmwlsdio.vcxproj }
