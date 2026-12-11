@@ -349,6 +349,52 @@ jobs:
           name: pageverify-linux-x64
           path: pageverify
 
+  powerevent:
+    name: powerevent record decoder (ARM64, x64)
+    # Decodes edk2-rk3576's RkPowerEvent record. The decoder is plain C and
+    # is tested with --hex; then a plain run on the runner, whose
+    # firmware has no such variable, must say so (exit 2, or 3 without access).
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
+        with:
+          msbuild-architecture: x64
+      - name: Build
+        shell: pwsh
+        run: |
+          foreach ($plat in 'ARM64', 'x64') {
+            msbuild tools/powerevent/powerevent.vcxproj /p:Configuration=Release /p:Platform=$plat /m /nologo /v:minimal
+            if ($LASTEXITCODE -ne 0) { throw "msbuild failed for $plat" }
+          }
+      - name: Decode test and run once (x64)
+        shell: pwsh
+        run: |
+          $exe = 'tools\powerevent\x64\Release\powerevent.exe'
+          $out = & $exe --hex '52 4b 50 45 01 00 18 00 04 10 00 00 01 50 00 81 80 00 12 34 51 80 00 00' | Out-String
+          Write-Host $out
+          if ($LASTEXITCODE -ne 0) { throw "decode exited $LASTEXITCODE" }
+          foreach ($want in 'ON_SOURCE\s+0x12', 'OFF_SOURCE\s+0x34', 'SYS_STS\s+0x50 \(VDC, VB_LO\)',
+                            'INT_STS1\s+0x80 \(WDT\)', 'RST_FUN 2', '0x1004 \(first global reset by TSADC, WDT_NS\)') {
+            if ($out -notmatch $want) { throw "decode output lacks $want" }
+          }
+          & $exe --hex '00 01'
+          if ($LASTEXITCODE -ne 1) { throw "a short record must exit 1, got $LASTEXITCODE" }
+          & $exe
+          Write-Host "plain run exited $LASTEXITCODE"
+          if ($LASTEXITCODE -ne 2 -and $LASTEXITCODE -ne 3) { throw "expected 2 (no variable) or 3 (no access) on the runner" }
+          $global:LASTEXITCODE = 0
+      - name: Stage
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path stage | Out-Null
+          Copy-Item tools\powerevent\ARM64\Release\powerevent.exe, tools\powerevent\README.md, LICENSE stage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: powerevent-arm64
+          path: stage
+
   rk-monitor:
     name: rk-monitor tray app (ARM64, x64)
     # A plain Win32 program, no WDK. The x64 build runs here with --once,
