@@ -1,6 +1,7 @@
 # install-firmware.ps1 - fetch the Bluetooth patchram for bcm4345bt and put
-# it where the driver looks for it: BCM4345C5.hcd (TaishanPi 3M, default)
-# or, with -Chip 4362a2, BCM4362A2.hcd (ArmSoM CM5 on the CM5-IO).
+# it where the driver looks for it: BCM4345C5.hcd (TaishanPi 3M, default),
+# with -Chip 4362a2 BCM4362A2.hcd (ArmSoM CM5 on the CM5-IO), with
+# -Chip 43430a1 BCM43430A1.hcd (AP6212, TaishanPi 1M).
 #
 # The patchram is Broadcom/Cypress firmware and is not part of this
 # repository or its driver packages. This script downloads it on the machine
@@ -24,6 +25,11 @@
 #                  Linux's btbcm asks for on this chip. Not tuned for the
 #                  CM5's BW3752-50B1 module. No licence given. Only
 #                  -Source ampak exists for it.
+#   -Chip 43430a1  the TaishanPi 1M's AP6212: AMPAK's "BCM43438A1 26MHz
+#                  AP6212A1_CL1" build, ap6212/bcm43438a1.hcd in
+#                  armbian/firmware (brcm/BCM43430A1.hcd there is a link to
+#                  it), the file Linux's btbcm loads on the 1M under Armbian.
+#                  No licence given. Only -Source ampak exists for it.
 #
 # Run as administrator, then restart the device (or reboot):
 #   powershell -ExecutionPolicy Bypass -File install-firmware.ps1
@@ -33,7 +39,7 @@
 
 param(
     [ValidateSet('ampak', 'rpi')] [string] $Source = 'ampak',
-    [ValidateSet('4345c5', '4362a2')] [string] $Chip = '4345c5',
+    [ValidateSet('4345c5', '4362a2', '43430a1')] [string] $Chip = '4345c5',
     [string] $File = ''
 )
 
@@ -55,6 +61,11 @@ $sources = @{
         Sha256 = '18901A5BEF1D418B6895E92D0AFAE36234F4160B237465DFCA3D75E9844E93EF'
         Size   = 80602
     }
+    ampak43430a1 = @{
+        Url    = 'https://raw.githubusercontent.com/armbian/firmware/db8cc456dad5ad511b04f8a5130acda392cad20b/ap6212/bcm43438a1.hcd'
+        Sha256 = 'D396912AA4EFA7E0EA93DC6B63B1088619B59676AB53404D14FE79F5C71A5DA0'
+        Size   = 33376
+    }
 }
 
 if ($Chip -eq '4362a2') {
@@ -62,6 +73,11 @@ if ($Chip -eq '4362a2') {
     $key = 'ampak4362a2'
     $fileName = 'BCM4362A2.hcd'
     $hwid = 'ACPI\RKCP4362\*'
+} elseif ($Chip -eq '43430a1') {
+    if ($Source -ne 'ampak') { throw "-Source $Source has no file for the BCM43430A1; use ampak" }
+    $key = 'ampak43430a1'
+    $fileName = 'BCM43430A1.hcd'
+    $hwid = 'ACPI\RKCP4343\*'
 } else {
     $key = $Source
     $fileName = 'BCM4345C5.hcd'

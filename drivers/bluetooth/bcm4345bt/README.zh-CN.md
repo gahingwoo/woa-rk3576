@@ -9,6 +9,7 @@
 |---|---|
 | TaishanPi 3M（`RKCP4345`） | 已在 Windows 11 23H2 上板测试：配对和文件传输可用；没有语音（SCO），没有空闲省电 |
 | CM5-IO（`RKCP4362`） | Windows 10 22H2 和 Windows 11 23H2 板测：射频启动，蓝牙服务运行；没试过配对 |
+| 泰山派 1M（`RKCP4343`） | 未上板测试 |
 
 ## 绑定的设备
 
@@ -32,6 +33,13 @@ GPIO1 PC7、BT_WAKE 为 GPIO1 PD4，和 TaishanPi 3M 用的 GPIO 相同（ArmSoM
 `FirmwarePath` 设为 `BCM4362A2.hcd`；用 `install-firmware.ps1 -Chip 4362a2` 安装这个文件
 （80602 字节，armbian/firmware `db8cc456`，Ampak 的版本，没有给出许可）。还没在板子上试过：
 切到 1500000 波特率，以及这块模组有没有自己的蓝牙地址（驱动只替换 BCM4345C5 的占位地址）。
+
+### 泰山派 1M：`ACPI\RKCP4343`
+
+RK3566 板上的 AP6212（BCM43430A1），接 UART1（`0xfe650000`，`Interrupt { 149 }`），
+BT_REG_ON 为 GPIO2 PB7，BT_WAKE 为 GPIO2 PC1，四项资源和顺序都一样。ACPI 模式下 1M 固件
+把 UART1 M0（含 RTS/CTS）复用好，时钟取 24 MHz，并打开 RK809 的 32 kHz 时钟。
+`FirmwarePath` 是 `BCM43430A1.hcd`：用 `install-firmware.ps1 -Chip 43430a1` 安装。
 
 ## 工作方式
 

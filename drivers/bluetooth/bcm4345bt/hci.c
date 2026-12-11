@@ -14,7 +14,7 @@
  *      HCI_Reset again, 100 ms.
  *   4. Update UART Baud Rate (0xFC18) to the operating speed, then the
  *      host side follows.
- *   5. Read BD_ADDR. If it is the BCM4345C5's placeholder address, write a
+ *   5. Read BD_ADDR. If it is a known placeholder address (btbcm.c), write a
  *      per-board one (0xFC01): the registry value BdAddress if set, else a
  *      random one that is then stored there so it stays the same.
  *
@@ -37,8 +37,29 @@
 #define BT_VALID_WRITE_TYPE(t)  ((ULONG)(t) == (ULONG)HciPacketCommand || (ULONG)(t) == (ULONG)HciPacketAclData)
 #define BT_VALID_READ_TYPE(t)   ((ULONG)(t) == (ULONG)HciPacketEvent || (ULONG)(t) == (ULONG)HciPacketAclData)
 
-/* btbcm.c's BDADDR_BCM4345C5, 43:45:C5:00:1F:AC, in HCI byte order. */
-static const UCHAR BtPlaceholderAddr[6] = { 0xac, 0x1f, 0x00, 0xc5, 0x45, 0x43 };
+/*
+ * btbcm.c's placeholder addresses (btbcm_check_bdaddr), in HCI byte order:
+ * BDADDR_BCM4345C5 43:45:C5:00:1F:AC, BDADDR_BCM43430A0 43:43:A0:12:1F:AC,
+ * BDADDR_BCM43430A1 AA:AA:AA:AA:AA:AA.
+ */
+static const UCHAR BtPlaceholderAddrs[][6] = {
+    { 0xac, 0x1f, 0x00, 0xc5, 0x45, 0x43 },
+    { 0xac, 0x1f, 0x12, 0xa0, 0x43, 0x43 },
+    { 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa },
+};
+
+static BOOLEAN
+IsPlaceholderAddr(_In_reads_(6) const UCHAR *Addr)
+{
+    ULONG i;
+
+    for (i = 0; i < RTL_NUMBER_OF(BtPlaceholderAddrs); i++) {
+        if (RtlCompareMemory(Addr, BtPlaceholderAddrs[i], 6) == 6) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
 
 /* ------------------------------------------------------------ packets */
 
@@ -673,7 +694,7 @@ FixAddress(_In_ PBT_DEVICE_CONTEXT Ctx)
         return;
     }
     BT_LOG("BD_ADDR %02X:%02X:%02X:%02X:%02X:%02X", r[11], r[10], r[9], r[8], r[7], r[6]);
-    if (RtlCompareMemory(&r[6], BtPlaceholderAddr, 6) != 6) {
+    if (!IsPlaceholderAddr(&r[6])) {
         BtRecordStatus(Ctx, L"AddressFromChip", 1);
         return;
     }

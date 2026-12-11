@@ -11,6 +11,7 @@ link to the in-box BthMini.
 |---|---|
 | TaishanPi 3M (`RKCP4345`) | board-tested on Windows 11 23H2: pairing and file transfer; no voice (SCO), no idle power saving |
 | CM5-IO (`RKCP4362`) | board-tested on Windows 10 22H2 and Windows 11 23H2: the radio starts and the Bluetooth service runs; pairing not tried |
+| TaishanPi 1M (`RKCP4343`) | not board-tested |
 
 ## What it binds
 
@@ -38,6 +39,14 @@ The INF binds it to the same driver with `FirmwarePath` set to
 `BCM4362A2.hcd`; install that with `install-firmware.ps1 -Chip 4362a2`.
 Not tried on the board: the 1500000 baud switch, and whether this module
 has its own BD_ADDR (the driver replaces only the BCM4345C5's placeholder).
+
+### TaishanPi 1M: `ACPI\RKCP4343`
+
+The RK3566 board's AP6212 (BCM43430A1) on UART1 (`0xfe650000`,
+`Interrupt { 149 }`), BT_REG_ON GPIO2 PB7 and BT_WAKE GPIO2 PC1, the same
+four resources in the same order. In ACPI mode the 1M firmware muxes UART1
+M0 with RTS/CTS, clocks it from 24 MHz and turns on the RK809 32 kHz clock.
+`FirmwarePath` is `BCM43430A1.hcd`: `install-firmware.ps1 -Chip 43430a1`.
 
 ## How it works
 
