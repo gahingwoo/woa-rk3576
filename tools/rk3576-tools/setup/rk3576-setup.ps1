@@ -270,7 +270,7 @@ function Set-MachineRegistry {
         InstallLocation = $Dir
         DisplayIcon     = (Join-Path $Dir 'rk-monitor.exe')
         UninstallString = '"' + (Join-Path $Dir 'setup\uninstall.cmd') + '"'
-        URLInfoAbout    = 'https://github.com/gahingwoo/woa-rk3576'
+        URLInfoAbout    = 'https://github.com/gahingwoo/woa-rockchip'
     }
     foreach ($k in $vals.Keys) { Set-HklmValue $Arp $k $vals[$k] }
     foreach ($k in 'NoModify', 'NoRepair') { Set-HklmValue $Arp $k 1 DWord }
