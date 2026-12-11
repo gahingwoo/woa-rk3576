@@ -1316,7 +1316,7 @@ jobs:
               $wi = Get-Content "$d\bcmwlwifi.inf" -Raw
               if ($wi -notmatch 'Standard,NTARM64\.10\.0\.\.\.22000\s') { throw 'bcmwlwifi.inf: models do not start at 22000' }
               $ids = [regex]::Matches($wi, '(?m)^%BCMWL\.\w+%\s*=\s*BCMWL_Inst,(\S+)') | ForEach-Object { $_.Groups[1].Value }
-              if ($ids.Count -ne 4 -or ($ids | Where-Object { $_ -notmatch '&FN_1$' })) { throw "bcmwlwifi.inf: IDs not function 1 only: $ids" }
+              if ($ids.Count -ne 5 -or ($ids | Where-Object { $_ -notmatch '&FN_1$' })) { throw "bcmwlwifi.inf: IDs not function 1 only: $ids" }
               if ($wi -notmatch '(?m)^HKR,,"Stage",0x00010001,3\s*$') { throw 'bcmwlwifi.inf: Stage 3 is not written on every install' }
               if ($wi -notmatch '"LowerFilters",0x00010000,"bwlsdflt"') { throw 'bcmwlwifi.inf does not install bwlsdflt' }
             }
