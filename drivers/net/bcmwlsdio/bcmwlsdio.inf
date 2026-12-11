@@ -1,7 +1,8 @@
 ;
 ; bcmwlsdio.inf - Broadcom BCM43456 Wi-Fi (AMPAK AP6256, LCKFB TaishanPi 3M)
 ; and BCM43752 Wi-Fi (BW3752-50B1, ArmSoM CM5 on the CM5-IO) on the RK3576
-; SDIO controller. Bring-up driver (W3 of docs/dev/wifi.md):
+; SDIO controller, and BCM43430 Wi-Fi (AMPAK AP6212, JLCLab TaishanPi 1M)
+; on the RK3566 one. Bring-up driver (W3 of docs/dev/wifi.md):
 ; it identifies the chip and starts its firmware, and has no network
 ; interface yet.
 ;
@@ -15,7 +16,9 @@
 ; (Broadcom). The device ID 0xA9BF is what the BCM4345 family reports on
 ; other boards; 0x4345 is the ID Linux also matches for this chip. The
 ; BCM43752 reports 0xAAE8 (Linux SDIO_DEVICE_ID_BROADCOM_43752; 0xAAE7 is
-; the 43751, which takes the same firmware). The W2 board test records the
+; the 43751, which takes the same firmware). The BCM43430 (AP6212, JLCLab
+; TaishanPi 1M on RK3566, SDIO controller ACPI\RKCP6E2D) reports 0xA9A6
+; (Linux SDIO_DEVICE_ID_BROADCOM_43430). The W2 board test records the
 ; real list (pnputil /enum-devices /connected); if it differs, add it below. If sdbus makes one device per function, both
 ; bind here and the instance on function 2 stays idle.
 ;
@@ -54,6 +57,7 @@ bwlsdflt.sys  = 1
 %BCMWLSDIO.DeviceDesc% = BCMWLSDIO_Inst,SD\VID_02D0&PID_4345
 %BCMWLSDIO.43752Desc% = BCMWLSDIO_Inst,SD\VID_02D0&PID_AAE8
 %BCMWLSDIO.43752Desc% = BCMWLSDIO_Inst,SD\VID_02D0&PID_AAE7
+%BCMWLSDIO.43430Desc% = BCMWLSDIO_Inst,SD\VID_02D0&PID_A9A6
 
 [BCMWLSDIO_Inst.NT]
 CopyFiles = BCMWLSDIO_CopyFiles
@@ -111,5 +115,6 @@ ProviderName          = "woa-rk3576"
 DiskName              = "Broadcom SDIO Wi-Fi Installation Disk"
 BCMWLSDIO.DeviceDesc  = "Broadcom BCM43456 Wi-Fi (SDIO, bring-up)"
 BCMWLSDIO.43752Desc   = "Broadcom BCM43752 Wi-Fi (SDIO, bring-up)"
+BCMWLSDIO.43430Desc   = "Broadcom BCM43430 Wi-Fi (SDIO, bring-up)"
 BCMWLSDIO.SvcDesc     = "Broadcom SDIO Wi-Fi bring-up driver"
 BWLSDFLT.SvcDesc      = "SDIO function filter for bcmwlsdio (sdport removal fix)"

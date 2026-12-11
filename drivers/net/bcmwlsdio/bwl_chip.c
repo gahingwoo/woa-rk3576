@@ -7,7 +7,10 @@
  * bwfm_chip_dmp_get_regaddr, bwfm_chip_ai_*, bwfm_chip_cr4_set_*,
  * bwfm_chip_tcm_ramsize/rambase, bwfm_chip_sr_capable; if_bwfm_sdio.c:
  * bwfm_sdio_buscore_prepare and _activate), reduced to the ARM CR4 chips
- * with TCM, which is what the BCM4345 family and the BCM43752 are.
+ * with TCM, which is what the BCM4345 family and the BCM43752 are, and the
+ * ARM CM3 chips with a SOCRAM core, which is what the BCM43430 is
+ * (bwfm_chip_cm3_set_passive/_active, bwfm_chip_socram_ramsize; brcmfmac
+ * chip.c brcmf_chip_cm3_set_passive/_active, brcmf_chip_socram_ramsize).
  *
  * The chip table: the 4345 values are bwfm's. For the 43752, the RAM base
  * (0x170000) and the save/restore check (retention control only) are in
@@ -16,6 +19,12 @@
  * (sdio.c brcmf_sdio_aos_no_decode and the F2 watermark in
  * brcmf_sdio_bus_preinit, bcmsdh.c SDIO_4373_FUNC2_BLOCKSIZE; ISC,
  * Broadcom). bwfm's SDIO attach writes watermark 8 for every chip.
+ * For the 43430: RAM base 0 (SOCRAM), the bank 3 remap switched off when
+ * the CPU is halted, 64 KB of save/restore RAM at the top and the
+ * sr_control1 check are in both; the firmware names by revision
+ * (43430a0, 43430 for A1) and the optional CLM blob are brcmfmac's
+ * (sdio.c BRCMF_FW_DEF/BRCMF_FW_CLM_DEF). Its SDIO side has no entry of
+ * its own in brcmfmac: F2 blocks of 512, watermark 8, CMD14.
  *
  * Copyright (c) 2010-2016 Broadcom Corporation
  * Copyright (c) 2016,2017 Patrick Wildt <patrick@blueri.se>
@@ -29,12 +38,15 @@
 #include "bwl_regs.h"
 
 static const bwl_chip_info ChipTable[] = {
-    /* Chip        revs    name     RAM base  F2 blk  WM    MESBUSY  NODEC  SR */
-    { CHIP_4345,   9, 9,   "43456", 0x198000, 0,      8,    0,       0,     BWL_SR_CHIPCTL3 },
-    { CHIP_4345,   0, 255, "43455", 0x198000, 0,      8,    0,       0,     BWL_SR_CHIPCTL3 },
+    /* Chip        revs    name       RAM base  F2 blk  WM    MESBUSY  NODEC  SR                SR size  CLM opt */
+    { CHIP_4345,   9, 9,   "43456",   0x198000, 0,      8,    0,       0,     BWL_SR_CHIPCTL3,  0,       0 },
+    { CHIP_4345,   0, 255, "43455",   0x198000, 0,      8,    0,       0,     BWL_SR_CHIPCTL3,  0,       0 },
     /* brcmfmac: CY_4373_F2_WATERMARK 0x40, MESBUSYCTRL 0x40 | ENAB, F2 blocks of 256 */
-    { CHIP_43751,  0, 255, "43752", 0x170000, 256,    0x40, 0x40 | MESBUSYCTRL_ENAB, 1, BWL_SR_RETENTION },
-    { CHIP_43752,  0, 255, "43752", 0x170000, 256,    0x40, 0x40 | MESBUSYCTRL_ENAB, 1, BWL_SR_RETENTION },
+    { CHIP_43751,  0, 255, "43752",   0x170000, 256,    0x40, 0x40 | MESBUSYCTRL_ENAB, 1, BWL_SR_RETENTION, 0, 0 },
+    { CHIP_43752,  0, 255, "43752",   0x170000, 256,    0x40, 0x40 | MESBUSYCTRL_ENAB, 1, BWL_SR_RETENTION, 0, 0 },
+    /* ARM CM3 + SOCRAM. brcmfmac: rev 0 = 43430A0 (no CLM blob), rev 1 = 43430A1 */
+    { CHIP_43430,  0, 0,   "43430a0", 0,        0,      8,    0,       0,     BWL_SR_CTL1,      0x10000, 1 },
+    { CHIP_43430,  1, 1,   "43430",   0,        0,      8,    0,       0,     BWL_SR_CTL1,      0x10000, 1 },
 };
 
 const bwl_chip_info *
@@ -289,16 +301,58 @@ AiReset(bwl_dev *Dev, const bwl_core *Core, u32 PreReset, u32 Reset, u32 PostRes
     (void)Rd(Dev, Core->Wrap + AGENT_IOCTL, Err);
 }
 
+/* bwfm_chip_ai_isup / brcmf_chip_ai_iscoreup */
+static int
+AiIsUp(bwl_dev *Dev, const bwl_core *Core, int *Err)
+{
+    u32 ioctl = Rd(Dev, Core->Wrap + AGENT_IOCTL, Err);
+    u32 reset = Rd(Dev, Core->Wrap + AGENT_RESET_CTL, Err);
+
+    return (ioctl & (IOCTL_FGC | IOCTL_CLK)) == IOCTL_CLK && (reset & RESET_CTL_RESET) == 0;
+}
+
+/*
+ * bwfm_chip_cm3_set_passive / brcmf_chip_cm3_set_passive: CPU core in
+ * reset, the 802.11 core reset with its PHY clock, the SOCRAM core reset;
+ * on the 43430 the bank 3 remap off.
+ */
+static int
+Cm3SetPassive(bwl_dev *Dev)
+{
+    const bwl_core *cm3 = BwlChipCore(Dev, CORE_ARM_CM3, 0);
+    const bwl_core *d11 = BwlChipCore(Dev, CORE_80211, 0);
+    const bwl_core *sr = BwlChipCore(Dev, CORE_INTERNAL_MEM, 0);
+    int err = 0;
+
+    if (cm3 == NULL || d11 == NULL || sr == NULL) {
+        return BWL_E_NOCHIP;
+    }
+    AiDisable(Dev, cm3, 0, 0, &err);
+    AiReset(Dev, d11, IOCTL_D11_PHYRESET | IOCTL_D11_PHYCLOCKEN, IOCTL_D11_PHYCLOCKEN,
+            IOCTL_D11_PHYCLOCKEN, &err);
+    AiReset(Dev, sr, 0, 0, 0, &err);
+    if (Dev->Chip == CHIP_43430) {
+        Wr(Dev, sr->Base + SOCRAM_BANKIDX, 3, &err);
+        Wr(Dev, sr->Base + SOCRAM_BANKPDA, 0, &err);
+    }
+    Dev->FwRunning = 0;
+    return err;
+}
+
 /* bwfm_chip_cr4_set_passive: halt the CPU, hold the 802.11 cores in reset. */
 int
 BwlChipSetPassive(bwl_dev *Dev)
 {
-    const bwl_core *cr4 = BwlChipCore(Dev, CORE_ARM_CR4, 0);
+    const bwl_core *cr4;
     const bwl_core *d11;
     unsigned i = 0;
     int err = 0;
     u32 val;
 
+    if (Dev->Cpu == CORE_ARM_CM3) {
+        return Cm3SetPassive(Dev);
+    }
+    cr4 = BwlChipCore(Dev, CORE_ARM_CR4, 0);
     if (cr4 == NULL) {
         return BWL_E_NOCHIP;
     }
@@ -312,16 +366,50 @@ BwlChipSetPassive(bwl_dev *Dev)
 }
 
 /*
+ * bwfm_chip_cm3_set_active with bwfm_sdio_buscore_activate(0): the SOCRAM
+ * core must be up; clear the SDIO core's interrupt status and take the
+ * CPU out of reset. The image's own vector table is at address 0, so no
+ * reset vector is written.
+ */
+static int
+Cm3SetActive(bwl_dev *Dev)
+{
+    const bwl_core *cm3 = BwlChipCore(Dev, CORE_ARM_CM3, 0);
+    const bwl_core *sr = BwlChipCore(Dev, CORE_INTERNAL_MEM, 0);
+    int err = 0;
+
+    if (cm3 == NULL || sr == NULL) {
+        return BWL_E_NOCHIP;
+    }
+    if (!AiIsUp(Dev, sr, &err)) {
+        Dev->Detail = sr->Wrap;
+        return err ? err : BWL_E_STATE;
+    }
+    if (BwlSdioCoreWrite(Dev, SDCORE_INTSTATUS, 0xFFFFFFFFu)) {
+        return BWL_E_IO;
+    }
+    AiReset(Dev, cm3, 0, 0, 0, &err);
+    if (err == 0) {
+        Dev->FwRunning = 1;
+    }
+    return err;
+}
+
+/*
  * bwfm_chip_cr4_set_active with bwfm_sdio_buscore_activate: clear the SDIO
  * core's interrupt status, put the reset vector at address 0, release the CPU.
  */
 int
 BwlChipSetActive(bwl_dev *Dev, u32 ResetVector)
 {
-    const bwl_core *cr4 = BwlChipCore(Dev, CORE_ARM_CR4, 0);
+    const bwl_core *cr4;
     u8 rv[4];
     int err = 0;
 
+    if (Dev->Cpu == CORE_ARM_CM3) {
+        return Cm3SetActive(Dev);
+    }
+    cr4 = BwlChipCore(Dev, CORE_ARM_CR4, 0);
     if (cr4 == NULL) {
         return BWL_E_NOCHIP;
     }
@@ -360,6 +448,60 @@ TcmRamSize(bwl_dev *Dev, const bwl_core *Cr4)
     return err;
 }
 
+/*
+ * brcmf_chip_socram_ramsize (bwfm_chip_socram_ramsize): the SOCRAM core up,
+ * then its size from the core info (core rev <= 7 and 12) or bank by bank;
+ * the save/restore part from the retention banks, or the table's fixed
+ * size (the 43430's 64 KB, which brcmfmac assumes).
+ */
+static int
+SocramRamSize(bwl_dev *Dev, const bwl_core *Sr)
+{
+    int err = 0;
+    u32 info, nb, i, bank, size = 0, srsize = 0;
+
+    if (!AiIsUp(Dev, Sr, &err) && err == 0) {
+        AiReset(Dev, Sr, 0, 0, 0, &err);
+    }
+    info = Rd(Dev, Sr->Base + SOCRAM_COREINFO, &err);
+    if (err) {
+        return err;
+    }
+    if (Sr->Rev < 4) {
+        Dev->Detail = Sr->Rev;
+        return BWL_E_NOCHIP;
+    }
+    if (Sr->Rev <= 7 || Sr->Rev == 12) {
+        u32 bsz = SOCRAM_SRCI_SRBSZ(info), lss = SOCRAM_SRCI_LSS(info);
+
+        nb = SOCRAM_SRCI_SRNB(info);
+        if (lss != 0 && nb != 0) {
+            nb--;
+        }
+        size = nb * (1u << (bsz + SOCRAM_SR_BSZ_BASE));
+        if (lss != 0) {
+            size += 1u << ((lss - 1) + SOCRAM_SR_BSZ_BASE);
+        }
+    } else {
+        nb = Sr->Rev >= 23 ? SOCRAM_SRCI_SRNB_EXT(info) : SOCRAM_SRCI_SRNB(info);
+        for (i = 0; i < nb && err == 0; i++) {
+            Wr(Dev, Sr->Base + SOCRAM_BANKIDX, SOCRAM_BANKIDX_MEMTYPE_RAM | i, &err);
+            info = Rd(Dev, Sr->Base + SOCRAM_BANKINFO, &err);
+            bank = (SOCRAM_BANKINFO_SZ(info) + 1) * SOCRAM_BANKINFO_SZBASE;
+            size += bank;
+            if (info & SOCRAM_BANKINFO_RETNTRAM) {
+                srsize += bank;
+            }
+        }
+    }
+    if (Dev->Info != NULL && Dev->Info->SrSize != 0) {
+        srsize = Dev->Info->SrSize;
+    }
+    Dev->RamSize = size;
+    Dev->SrSize = srsize;
+    return err;
+}
+
 /* bwfm_chip_tcm_rambase, for the chips this driver knows. */
 static int
 TcmRamBase(bwl_dev *Dev)
@@ -389,6 +531,12 @@ BwlChipSrCapable(bwl_dev *Dev)
         return err == 0 && (reg & (1u << 2)) != 0;
     case BWL_SR_RETENTION:
         break;
+    case BWL_SR_CTL1: {
+        const bwl_core *cc = BwlChipCore(Dev, CORE_CHIPCOMMON, 0);
+
+        reg = Rd(Dev, (cc ? cc->Base : CHIP_BASE) + CC_SR_CONTROL1, &err);
+        return err == 0 && reg != 0;
+    }
     default:
         reg = Rd(Dev, pmu->Base + CC_PMUCAPS_EXT, &err);
         if (err || (reg & PMUCAPS_EXT_SR_SUPP) == 0) {
@@ -432,14 +580,24 @@ BwlChipAttach(bwl_dev *Dev)
     if (err) {
         return err;
     }
+    Dev->Cpu = 0;
     for (i = 0; i < Dev->NumCores; i++) {
         if (Dev->Cores[i].Id == CORE_ARM_CR4) {
             cpu = 1;
+            Dev->Cpu = CORE_ARM_CR4;
         }
+    }
+    if (!cpu && BwlChipCore(Dev, CORE_ARM_CM3, 0) != NULL &&
+        BwlChipCore(Dev, CORE_INTERNAL_MEM, 0) != NULL) {
+        cpu = 1;
+        Dev->Cpu = CORE_ARM_CM3;
     }
     if (!cpu || BwlChipCore(Dev, CORE_CHIPCOMMON, 0) == NULL ||
         BwlChipCore(Dev, CORE_SDIO_DEV, 0) == NULL) {
-        /* Only ARM CR4 chips with TCM are handled here (the 4345 family, the 43752). */
+        /*
+         * Only ARM CR4 chips with TCM (the 4345 family, the 43752) and ARM
+         * CM3 chips with SOCRAM (the 43430) are handled here.
+         */
         Dev->Detail = Dev->NumCores;
         return BWL_E_NOCHIP;
     }
@@ -451,8 +609,11 @@ BwlChipAttach(bwl_dev *Dev)
     }
 
     Dev->Step = "ram size";
-    core = BwlChipCore(Dev, CORE_ARM_CR4, 0);
-    err = TcmRamSize(Dev, core);
+    if (Dev->Cpu == CORE_ARM_CM3) {
+        err = SocramRamSize(Dev, BwlChipCore(Dev, CORE_INTERNAL_MEM, 0));
+    } else {
+        err = TcmRamSize(Dev, BwlChipCore(Dev, CORE_ARM_CR4, 0));
+    }
     if (err) {
         return err;
     }

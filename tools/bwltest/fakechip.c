@@ -1,5 +1,5 @@
 /*
- * fakechip.c - simulated BCM43456 and BCM43752 for tools/bwltest; see fakechip.h.
+ * fakechip.c - simulated BCM43456, BCM43752 and BCM43430 for tools/bwltest; see fakechip.h.
  *
  * Copyright (c) 2026 Ga Hing Woo <gahing@gahingwoo.com>
  * SPDX-License-Identifier: GPL-2.0-only
@@ -16,17 +16,19 @@
 #define CC_BASE     0x18000000u
 #define D11_BASE    0x18001000u
 #define SDIO_BASE   0x18002000u
-#define CR4_BASE    0x18003000u
+#define CR4_BASE    0x18003000u /* the CPU core: ARM CR4, or ARM CM3 on the 43430 */
 #define GCI_BASE    0x18004000u
 #define PMU_BASE    0x18005000u /* 43752 model only: PMU as a core of its own */
+#define SOCRAM_BASE 0x18006000u /* 43430 model only: SOCRAM core */
 #define WRAP(i)     (0x18100000u + (unsigned)(i) * 0x1000u)
 #define EROM_ADDR   0x1810F000u
-#define NCORES      4           /* cores with a wrapper: CC, D11, SDIO, CR4 */
+#define NCORES      5           /* cores with a wrapper: CC, D11, SDIO, CPU (, SOCRAM) */
 
 #define IDX_CC   0
 #define IDX_D11  1
 #define IDX_SDIO 2
 #define IDX_CR4  3
+#define IDX_SOCRAM 4
 
 #define TX_MAX   (64u * 1024u)
 #define RX_MAX   (256u * 1024u)
@@ -101,12 +103,20 @@ build_erom(int model)
     erom[n++] = addr_desc(SDIO_BASE, DMP_SLAVE_TYPE_SLAVE, DMP_SLAVE_SIZE_4K);
     erom[n++] = addr_desc(WRAP(IDX_SDIO), DMP_SLAVE_TYPE_SWRAP, DMP_SLAVE_SIZE_4K);
 
-    /* ARM CR4 with a master wrapper, as on the real chips */
-    erom[n++] = comp_a(CORE_ARM_CR4);
+    /* ARM CR4 (ARM CM3 on the 43430) with a master wrapper, as on the real chips */
+    erom[n++] = comp_a(model == FAKE_43430 ? CORE_ARM_CM3 : CORE_ARM_CR4);
     erom[n++] = comp_b(7, 0, 1);
     erom[n++] = (0x01u << 8) | (0u << 4) | DMP_DESC_MASTER_PORT;
     erom[n++] = addr_desc(CR4_BASE, DMP_SLAVE_TYPE_SLAVE, DMP_SLAVE_SIZE_4K);
     erom[n++] = addr_desc(WRAP(IDX_CR4), DMP_SLAVE_TYPE_MWRAP, DMP_SLAVE_SIZE_4K);
+
+    if (model == FAKE_43430) {
+        /* SOCRAM, rev 16: sized bank by bank */
+        erom[n++] = comp_a(CORE_INTERNAL_MEM);
+        erom[n++] = comp_b(16, 1, 0);
+        erom[n++] = addr_desc(SOCRAM_BASE, DMP_SLAVE_TYPE_SLAVE, DMP_SLAVE_SIZE_4K);
+        erom[n++] = addr_desc(WRAP(IDX_SOCRAM), DMP_SLAVE_TYPE_SWRAP, DMP_SLAVE_SIZE_4K);
+    }
 
     /* GCI with no wrappers: scanned (bwfm makes an exception for GCI) but dropped,
      * because the scan never finds a wrapper address for it */
@@ -127,6 +137,12 @@ FakeInitModel(fake_chip *F, int Model)
         F->ChipIdReg = FAKE43752_CHIPID;
         F->RamBase = FAKE43752_RAMBASE;
         F->RamSize = FAKE43752_RAMSIZE;
+    } else if (Model == FAKE_43430) {
+        F->ChipIdReg = FAKE43430_CHIPID;
+        F->RamBase = FAKE43430_RAMBASE;
+        F->RamSize = FAKE43430_RAMSIZE;
+        F->SocramBankIdx = 0;
+        F->SocramBankPda = 1;       /* the remap is on until the host turns it off */
     } else {
         F->ChipIdReg = FAKE_CHIPID;
         F->RamBase = FAKE_RAMBASE;
@@ -262,10 +278,22 @@ boot(fake_chip *F)
     unsigned top = F->RamSize, shared, cons, logbuf;
     static const char log4345[] = "\nfake RTE (bwltest) 7.45.96.0 on BCM4345 r9\nwl0: up\n";
     static const char log43752[] = "\nfake RTE (bwltest) 18.35.387.23.7 on BCM43752 r2\nwl0: up\n";
-    const char *log = F->Model == FAKE_43752 ? log43752 : log4345;
+    static const char log43430[] = "\nfake RTE (bwltest) 7.45.98.118 on BCM43430 r1\nwl0: up\n";
+    const char *log = F->Model == FAKE_43752 ? log43752 : F->Model == FAKE_43430 ? log43430 : log4345;
     unsigned loglen = (unsigned)strlen(log);
 
-    if (F->ExpectFw && (F->ResetVector != get_le32(F->ExpectFw))) {
+    if (F->Model == FAKE_43430) {
+        /* the CM3 boots the vector table at 0, which is the image itself;
+         * brcmfmac turns the bank 3 remap off before the CPU starts */
+        if (F->SocramBankIdx != 3 || F->SocramBankPda != 0) {
+            F->BootError = 5;
+            return;
+        }
+        if (F->ResetCtl[IDX_SOCRAM] != 0) {
+            F->BootError = 6;
+            return;
+        }
+    } else if (F->ExpectFw && (F->ResetVector != get_le32(F->ExpectFw))) {
         F->BootError = 1;
         return;
     }
@@ -284,7 +312,12 @@ boot(fake_chip *F)
             return;
         }
     }
-    /* firmware data structures below the NVRAM, as the real one puts them */
+    /* firmware data structures below the NVRAM, as the real one puts them;
+     * on the 43430 below its 64 KB of save/restore RAM, where brcmfmac
+     * looks for the pointer to them */
+    if (F->Model == FAKE_43430) {
+        top -= FAKE43430_SRSIZE;
+    }
     shared = top - 0x4000;
     cons = shared + 0x100;
     logbuf = cons + 0x100;
@@ -335,7 +368,18 @@ bp_read32(fake_chip *F, unsigned a)
     }
     if (a == pmu + CC_PMUCONTROL) return F->PmuControl;
     if (a == pmu + CC_PMUCAPS) return 0x1C;     /* PMU rev 28 */
-    if (F->Model == FAKE_4345) {
+    if (F->Model == FAKE_43430) {
+        /* brcmfmac's 43430 save/restore check: sr_control1 not 0 */
+        if (a == CC_BASE + CC_SR_CONTROL1) return 0x0000F000u;
+        if (a == SOCRAM_BASE + SOCRAM_COREINFO) return 4u << 4;     /* 4 banks */
+        if (a == SOCRAM_BASE + SOCRAM_BANKIDX) return F->SocramBankIdx;
+        if (a == SOCRAM_BASE + SOCRAM_BANKPDA) return F->SocramBankPda;
+        if (a == SOCRAM_BASE + SOCRAM_BANKINFO) {
+            /* 128 KB each; the last one retention RAM */
+            unsigned b = F->SocramBankIdx & 0xFFu;
+            return b < 4 ? (15u | (b == 3 ? SOCRAM_BANKINFO_RETNTRAM : 0)) : 0u;
+        }
+    } else if (F->Model == FAKE_4345) {
         /* brcmfmac's 4345 save/restore check: chip control 3, bit 2 */
         if (a == pmu + CC_CHIPCTL_ADDR) return F->ChipCtlAddr;
         if (a == pmu + CC_CHIPCTL_DATA) return F->ChipCtlAddr == 3 ? (1u << 2) : 0;
@@ -388,6 +432,8 @@ bp_write32(fake_chip *F, unsigned a, unsigned v)
         return;
     }
     if (a == pmu + CC_PMUCONTROL) { F->PmuControl = v; return; }
+    if (F->Model == FAKE_43430 && a == SOCRAM_BASE + SOCRAM_BANKIDX) { F->SocramBankIdx = v; return; }
+    if (F->Model == FAKE_43430 && a == SOCRAM_BASE + SOCRAM_BANKPDA) { F->SocramBankPda = v; return; }
     if (F->Model == FAKE_4345 && a == pmu + CC_CHIPCTL_ADDR) { F->ChipCtlAddr = v; return; }
     if (w >= 0) {
         int was = cr4_running(F);
@@ -807,7 +853,8 @@ get_var(fake_chip *F, const char *name, unsigned char *out, unsigned dlen, int *
     if (strcmp(name, "ver") == 0) {
         static const char v4345[] = "wl0: Nov 24 2026 12:00:00 version 7.45.96.0 (bwltest) FWID 01-12345678\n";
         static const char v43752[] = "wl0: Nov 24 2026 12:00:00 version 18.35.387.23.7 (bwltest) FWID 01-12345678\n";
-        const char *v = F->Model == FAKE_43752 ? v43752 : v4345;
+        static const char v43430[] = "wl0: Mar 30 2021 01:14:41 version 7.45.98.118 (7d96287 CY) FWID 01-32059766\n";
+        const char *v = F->Model == FAKE_43752 ? v43752 : F->Model == FAKE_43430 ? v43430 : v4345;
         unsigned vl = (unsigned)strlen(v) + 1;
         memset(out, 0, dlen);
         memcpy(out, v, vl < dlen ? vl : dlen);
@@ -988,7 +1035,11 @@ handle_tx_frame(fake_chip *F, const unsigned char *p, unsigned len)
     } else if (cmd == C_GET_VERSION && !(flags & BCDC_DCMD_SET)) {
         put_le32(out, 2);
     } else if (!(flags & BCDC_DCMD_SET) && cmd == C_GET_BANDLIST && dlen >= 12) {
-        put_le32(out, 2); put_le32(out + 4, 1); put_le32(out + 8, 2);
+        if (F->Model == FAKE_43430) {
+            put_le32(out, 1); put_le32(out + 4, 2);         /* 2.4 GHz only */
+        } else {
+            put_le32(out, 2); put_le32(out + 4, 1); put_le32(out + 8, 2);
+        }
     } else if (!(flags & BCDC_DCMD_SET) && cmd == C_GET_RATE && dlen >= 4) {
         if (F->Assoc < 0) { err = 1; status = -17; } else put_le32(out, 130);  /* 65 Mbit/s */
     } else if (!(flags & BCDC_DCMD_SET) && cmd == C_GET_RSSI && dlen >= 4) {

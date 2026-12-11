@@ -368,7 +368,7 @@ jobs:
           $win = Join-Path $env:RUNNER_TEMP 'fakewin\Windows'
           New-Item -ItemType Directory -Force -Path "$win\System32\config" | Out-Null
           Set-Content "$win\System32\config\SYSTEM" 'x'
-          foreach ($chip in '43456', '43752') {
+          foreach ($chip in '43456', '43752', '43430') {
             foreach ($pass in 1, 2) {
               $o = & powershell -NoProfile -ExecutionPolicy Bypass -File pkg\rk3576-drivers\install-firmware.ps1 -Chip $chip -WindowsDir $win
               $rc = $LASTEXITCODE
@@ -382,7 +382,7 @@ jobs:
             foreach ($ext in 'bin', 'clm_blob', 'txt') {
               if (-not (Test-Path "$win\System32\drivers\brcm\brcmfmac$chip-sdio.$ext")) { throw "no brcmfmac$chip-sdio.$ext" }
             }
-            $hcd = @{ '43456' = 'BCM4345C5.hcd'; '43752' = 'BCM4362A2.hcd' }[$chip]
+            $hcd = @{ '43456' = 'BCM4345C5.hcd'; '43752' = 'BCM4362A2.hcd'; '43430' = 'BCM43430A1.hcd' }[$chip]
             if (-not (Test-Path "$win\System32\drivers\brcm\$hcd")) { throw "no $hcd" }
           }
           $global:LASTEXITCODE = 0

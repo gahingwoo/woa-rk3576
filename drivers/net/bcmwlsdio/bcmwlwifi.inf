@@ -1,7 +1,8 @@
 ;
 ; bcmwlwifi.inf - Broadcom BCM43456 Wi-Fi (AMPAK AP6256, LCKFB TaishanPi 3M)
 ; and BCM43752 Wi-Fi (BW3752-50B1, ArmSoM CM5 on the CM5-IO) on the RK3576
-; SDIO controller, as a Wi-Fi adapter for Windows' own Wi-Fi (WiFiCx 1.0):
+; SDIO controller, and BCM43430 Wi-Fi (AMPAK AP6212, JLCLab TaishanPi 1M)
+; on the RK3566 one, as a Wi-Fi adapter for Windows' own Wi-Fi (WiFiCx 1.0):
 ; the network list in Settings and on the taskbar, Windows' WPA2
 ; supplicant, its profiles. Stage 3 of docs/dev/wifi.md.
 ;
@@ -49,6 +50,7 @@ bwlsdflt.sys  = 1
 %BCMWL.DeviceDesc% = BCMWL_Inst,SD\VID_02D0&PID_4345&FN_1
 %BCMWL.43752Desc%  = BCMWL_Inst,SD\VID_02D0&PID_AAE8&FN_1
 %BCMWL.43752Desc%  = BCMWL_Inst,SD\VID_02D0&PID_AAE7&FN_1
+%BCMWL.43430Desc%  = BCMWL_Inst,SD\VID_02D0&PID_A9A6&FN_1
 
 [BCMWL_Inst.NT]
 CopyFiles           = BCMWL_CopyFiles
@@ -132,5 +134,6 @@ ProviderName      = "woa-rk3576"
 DiskName          = "Broadcom SDIO Wi-Fi Installation Disk"
 BCMWL.DeviceDesc  = "Broadcom BCM43456 Wi-Fi (SDIO, WiFiCx)"
 BCMWL.43752Desc   = "Broadcom BCM43752 Wi-Fi (SDIO, WiFiCx)"
+BCMWL.43430Desc   = "Broadcom BCM43430 Wi-Fi (SDIO, WiFiCx)"
 BCMWL.SvcDesc     = "Broadcom SDIO Wi-Fi driver"
 BWLSDFLT.SvcDesc      = "SDIO function filter for bcmwlsdio (sdport removal fix)"

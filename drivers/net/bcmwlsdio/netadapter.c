@@ -25,8 +25,13 @@
 
 #include "bcmwlsdio.h"
 
-/* the most the BCM43456 does (1x1, VHT80); the actual rate goes up with the link state */
-#define BWL_LINK_SPEED (433ull * 1000 * 1000)
+/*
+ * the most the chip does: 1x1 VHT80 with 5 GHz (BCM43456, BCM43752), 1x1
+ * HT20 short GI on a 2.4 GHz-only chip (BCM43430); the actual rate goes up
+ * with the link state
+ */
+#define BWL_LINK_SPEED_5G (433ull * 1000 * 1000)
+#define BWL_LINK_SPEED_2G (72ull * 1000 * 1000)
 
 typedef struct _BWL_QUEUE_CONTEXT {
     PBWL_DEVICE_CONTEXT Device;
@@ -555,7 +560,9 @@ BwlNetStart(_In_ PBWL_DEVICE_CONTEXT Ctx)
     NetAdapterSetPermanentLinkLayerAddress(Ctx->Adapter, &addr);
     NetAdapterSetCurrentLinkLayerAddress(Ctx->Adapter, &addr);
 
-    NET_ADAPTER_LINK_LAYER_CAPABILITIES_INIT(&link, BWL_LINK_SPEED, BWL_LINK_SPEED);
+    NET_ADAPTER_LINK_LAYER_CAPABILITIES_INIT(&link,
+                                             Ctx->Bwl.Wlan.Has5g ? BWL_LINK_SPEED_5G : BWL_LINK_SPEED_2G,
+                                             Ctx->Bwl.Wlan.Has5g ? BWL_LINK_SPEED_5G : BWL_LINK_SPEED_2G);
     NetAdapterSetLinkLayerCapabilities(Ctx->Adapter, &link);
     NetAdapterSetLinkLayerMtuSize(Ctx->Adapter, 1500);
 

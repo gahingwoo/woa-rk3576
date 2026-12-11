@@ -124,8 +124,10 @@
 #define CC_RETENTION_CTL        0x670
 #define  RETENTION_MACPHY_DIS           (1u << 26)
 #define  RETENTION_LOGIC_DIS            (1u << 27)
+#define CC_SR_CONTROL1          0x508   /* chipcommon sr_control1 (brcmfmac chipcommon.h) */
 
 /* Chip IDs this driver names firmware for (brcm_hw_ids.h) */
+#define CHIP_43430              0xA9A6  /* 43430 (BCM43438, AP6212); also its SDIO device ID */
 #define CHIP_4345               0x4345
 #define CHIP_43751              0xAAE7  /* 43751, same firmware as the 43752 */
 #define CHIP_43752              0xAAE8  /* 43752; also its SDIO device ID */
@@ -160,6 +162,24 @@
 #define ARMCR4_BANKINFO         0x0044
 #define  ARMCR4_BANKINFO_BSZ(x)         ((x) & 0x7Fu)
 #define  ARMCR4_BANKINFO_BLK_1K         0x200u
+
+/*
+ * SOCRAM core (CORE_INTERNAL_MEM) registers, the RAM of the ARM CM3 chips
+ * (brcmfmac chip.c struct sbsocramregs and the SRCI_/SOCRAM_ values)
+ */
+#define SOCRAM_COREINFO         0x0000
+#define  SOCRAM_SRCI_SRNB(x)            (((x) >> 4) & 0xFu)
+#define  SOCRAM_SRCI_SRNB_EXT(x)        (((x) >> 4) & 0x1Fu)    /* core rev 23 and later */
+#define  SOCRAM_SRCI_SRBSZ(x)           ((x) & 0xFu)
+#define  SOCRAM_SRCI_LSS(x)             (((x) >> 20) & 0xFu)
+#define  SOCRAM_SR_BSZ_BASE             14
+#define SOCRAM_BANKIDX          0x0010
+#define  SOCRAM_BANKIDX_MEMTYPE_RAM     (0u << 8)
+#define SOCRAM_BANKINFO         0x0040
+#define  SOCRAM_BANKINFO_SZ(x)          ((x) & 0x7Fu)
+#define  SOCRAM_BANKINFO_SZBASE         8192u
+#define  SOCRAM_BANKINFO_RETNTRAM       0x00010000u
+#define SOCRAM_BANKPDA          0x0044
 
 /* EROM descriptors */
 #define DMP_DESC_MASK           0x0000000Fu

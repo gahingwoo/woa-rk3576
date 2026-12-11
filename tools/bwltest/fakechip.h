@@ -1,5 +1,5 @@
 /*
- * fakechip.h - a simulated BCM43456 or BCM43752 behind SDIO, enough for bcmwlsdio's
+ * fakechip.h - a simulated BCM43456, BCM43752 or BCM43430 behind SDIO, enough for bcmwlsdio's
  * portable core (drivers/net/bcmwlsdio/bwl*.c) to attach, download
  * firmware, start it and talk to it on the control channel.
  *
@@ -34,9 +34,22 @@
 #define FAKE43752_RAMSIZE  0x100000u
 #define FAKE43752_CHIPID   0x1502AAE8u
 
+/*
+ * BCM43430 (AP6212): an ARM CM3 with a SOCRAM core, RAM at 0. Chip ID
+ * 43430 = 0xa9a6, rev 1 (A1, firmware "43430a1-roml"). 512 KB of RAM, the
+ * size brcmfmac reports for the 43430A1, as four banks of 128 KB in the
+ * SOCRAM bank registers (core rev 16, the per-bank path). PMU in
+ * chipcommon, save/restore from chipcommon sr_control1.
+ */
+#define FAKE43430_RAMBASE  0x0u
+#define FAKE43430_RAMSIZE  0x80000u
+#define FAKE43430_CHIPID   0x1501A9A6u
+#define FAKE43430_SRSIZE   0x10000u
+
 enum fake_model {
     FAKE_4345 = 0,
     FAKE_43752,
+    FAKE_43430,
 };
 
 typedef struct fake_chip {
@@ -66,6 +79,7 @@ typedef struct fake_chip {
     /* backplane */
     unsigned Ioctl[8], ResetCtl[8];     /* per core wrapper */
     unsigned BankIdx;
+    unsigned SocramBankIdx, SocramBankPda;  /* 43430: the bank 3 remap the host must switch off */
     unsigned PmuControl, ChipCtlAddr;
     unsigned IntStatus, HostIntMask, ToSbMbData, ToHostMbData;
     unsigned ResetVector;

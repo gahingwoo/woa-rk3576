@@ -1,7 +1,7 @@
 /*
  * bwl.h - Broadcom FullMAC SDIO core for the BCM43456 (AP6256, TaishanPi
- * 3M) and the BCM43752 (BW3752-50B1, ArmSoM CM5): the parts of the driver
- * that do not depend on Windows.
+ * 3M), the BCM43752 (BW3752-50B1, ArmSoM CM5) and the BCM43430 (AP6212,
+ * TaishanPi 1M): the parts of the driver that do not depend on Windows.
  *
  * Everything declared here is plain C with no Windows or libc dependency.
  * The same files build into bcmwlsdio.sys, where the bus operations below
@@ -83,18 +83,21 @@ enum bwl_sr_check {
     BWL_SR_GENERIC = 0,     /* PMU caps ext SR bit, then the retention control */
     BWL_SR_CHIPCTL3,        /* 4345: PMU chip control 3, bit 2 */
     BWL_SR_RETENTION,       /* 4359, 43751, 43752: the retention control only */
+    BWL_SR_CTL1,            /* 43430: chipcommon sr_control1 not 0 */
 };
 
 typedef struct bwl_chip_info {
     u16 Chip;
     u8  RevMin, RevMax;     /* inclusive; the first matching entry wins */
     const char *FwName;     /* brcmfmac<FwName>-sdio.bin/.txt/.clm_blob */
-    u32 RamBase;            /* the ARM CR4's TCM base */
+    u32 RamBase;            /* the ARM CR4's TCM base; 0 on the CM3 chips (SOCRAM) */
     u16 F2BlockSize;        /* 0: keep the caller's (512) */
     u8  F2Watermark;        /* F1_WATERMARK after F2 is up */
     u8  MesBusyCtrl;        /* 0: untouched; else F1_MESBUSYCTRL and DEVCTL_F2WM_ENAB */
     u8  AosNoDecode;        /* save/restore: CARDCAP_CMD_NODEC instead of CMD14 */
     u8  SrCheck;            /* enum bwl_sr_check */
+    u32 SrSize;             /* fixed save/restore RAM at the top (brcmfmac); 0: from the banks */
+    u8  ClmOptional;        /* 1: start without a clm_blob when there is none */
 } bwl_chip_info;
 
 enum bwl_clk {
@@ -268,6 +271,7 @@ typedef struct bwl_dev {
     u16  Chip;
     u8   ChipRev;
     const bwl_chip_info *Info;  /* NULL until the chip ID matched an entry */
+    u16  Cpu;                   /* CORE_ARM_CR4 or CORE_ARM_CM3 */
     bwl_core Cores[BWL_MAX_CORES];
     unsigned NumCores;
     u32  RamBase;
@@ -335,7 +339,11 @@ u32  BwlSinceRelease(bwl_dev *Dev);
 
 /* ------------------------------------------------------------ bwl_chip.c */
 
-/* Clock up, chip ID, EROM scan, CPU halted, RAM size. */
+/*
+ * Clock up, chip ID, EROM scan, CPU halted, RAM size. The CPU is an ARM
+ * CR4 with TCM (4345 family, 43752) or an ARM CM3 with a SOCRAM core
+ * (43430).
+ */
 int  BwlChipAttach(bwl_dev *Dev);
 const bwl_core *BwlChipCore(const bwl_dev *Dev, u16 Id, unsigned Index);
 const bwl_core *BwlChipPmu(const bwl_dev *Dev);
@@ -346,7 +354,7 @@ int  BwlChipSrCapable(bwl_dev *Dev);
 /* The table entry for a chip, NULL if this driver does not know it. */
 const bwl_chip_info *BwlChipInfo(u16 Chip, u8 Rev);
 
-/* "43456" for chip 0x4345 rev 9, "43752" for 0xaae8, NULL if this driver has no name for it. */
+/* "43456" for chip 0x4345 rev 9, "43752" for 0xaae8, "43430" for 0xa9a6 rev 1, NULL if this driver has no name for it. */
 const char *BwlChipFwName(u16 Chip, u8 Rev);
 
 /* ------------------------------------------------------------ bwl_bringup.c */
@@ -387,8 +395,13 @@ int  BwlNvramConvert(const u8 *Src, u32 SrcLen, u8 *Dst, u32 DstCap);
  */
 int  BwlFwImageVersion(const u8 *Img, u32 Len, char *Out, u32 Cap);
 
-/* Basic checks on a firmware image before it goes to RAM. */
-int  BwlFwImageCheck(const u8 *Img, u32 Len, u32 RamSize);
+/*
+ * Basic checks on a firmware image before it goes to RAM. Cpu: the core
+ * that runs it (CORE_ARM_CR4: the first word is the reset vector, a
+ * branch; CORE_ARM_CM3: a Cortex-M vector table, the reset handler in the
+ * second word is a Thumb address).
+ */
+int  BwlFwImageCheck(const u8 *Img, u32 Len, u32 RamSize, u16 Cpu);
 
 /* The version out of the "ver" iovar's reply ("... version 7.45.96 ..."). */
 int  BwlVerString(const char *Ver, u32 Len, char *Out, u32 Cap);

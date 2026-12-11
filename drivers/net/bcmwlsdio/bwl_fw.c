@@ -128,13 +128,27 @@ BwlFwImageVersion(const u8 *Img, u32 Len, char *Out, u32 Cap)
 }
 
 int
-BwlFwImageCheck(const u8 *Img, u32 Len, u32 RamSize)
+BwlFwImageCheck(const u8 *Img, u32 Len, u32 RamSize, u16 Cpu)
 {
+    u32 rv;
+
     if (Img == NULL || Len < 4096) {
         return BWL_E_FORMAT;
     }
     if (RamSize != 0 && Len >= RamSize) {
         return BWL_E_SPACE;
+    }
+    if (Cpu == CORE_ARM_CM3) {
+        /*
+         * A Cortex-M vector table at RAM address 0: the initial stack
+         * pointer (0 in the 43430 images, the firmware sets its own), then
+         * the reset handler, a Thumb address (bit 0 set) inside the image.
+         */
+        rv = BwlGetLe32(Img + 4);
+        if ((rv & 1u) == 0 || rv >= Len) {
+            return BWL_E_FORMAT;
+        }
+        return BWL_OK;
     }
     /* The first word is the CR4's reset vector: a branch, never 0 or ~0. */
     if (BwlGetLe32(Img) == 0 || BwlGetLe32(Img) == 0xFFFFFFFFu) {

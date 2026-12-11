@@ -21,7 +21,11 @@ and for the receive-abort sequence. The BCM43751/BCM43752 entry in the chip
 table (`bwl_chip.c`) takes its RAM base and save/restore check from both
 (they agree) and its SDIO settings (F2 block size, watermark and
 message-busy control, "AOS no decode") from brcmfmac, which has them and
-`bwfm` does not. No GPL-only Linux code is used.
+`bwfm` does not. The ARM CM3/SOCRAM handling for the BCM43430 (CPU
+halt and release, RAM sizing, the bank 3 remap, the 64 KB save/restore
+size, the `sr_control1` check) is in both and follows them; its firmware
+names by revision and the optional CLM blob are brcmfmac's. No GPL-only
+Linux code is used.
 
 `wificx.cpp` and `netadapter.c` are aic8800usb's WiFiCx front end and
 network adapter (this repository, GPL-2.0-only) on top of this core; the

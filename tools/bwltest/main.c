@@ -4,7 +4,7 @@
  *
  *   bwltest                     unit tests, then a full bring-up against
  *                               the simulated chip with synthetic files
- *   bwltest files DIR [--chip 43456|43752] [--version V] [--clm-chunks N]
+ *   bwltest files DIR [--chip 43456|43752|43430] [--version V] [--clm-chunks N]
  *                               the same bring-up with the real
  *                               brcmfmac<chip>-sdio.bin/.txt/.clm_blob
  *                               from DIR, against the simulated chip of
@@ -167,11 +167,22 @@ test_versions(void)
     CHECK_EQ(BwlVerString("no version here", 15, out, sizeof(out)), BWL_E_FORMAT);
 
     img[0] = 0; img[1] = 0; img[2] = 0; img[3] = 0;
-    CHECK_EQ(BwlFwImageCheck(img, sizeof(img), FAKE_RAMSIZE), BWL_E_FORMAT);
+    CHECK_EQ(BwlFwImageCheck(img, sizeof(img), FAKE_RAMSIZE, CORE_ARM_CR4), BWL_E_FORMAT);
     img[0] = 0x3E; img[1] = 0xB8; img[2] = 0x98; img[3] = 0xF1;
-    CHECK_EQ(BwlFwImageCheck(img, sizeof(img), FAKE_RAMSIZE), 0);
-    CHECK_EQ(BwlFwImageCheck(img, sizeof(img), 4096), BWL_E_SPACE);
-    CHECK_EQ(BwlFwImageCheck(img, 100, 0), BWL_E_FORMAT);
+    CHECK_EQ(BwlFwImageCheck(img, sizeof(img), FAKE_RAMSIZE, CORE_ARM_CR4), 0);
+    CHECK_EQ(BwlFwImageCheck(img, sizeof(img), 4096, CORE_ARM_CR4), BWL_E_SPACE);
+    CHECK_EQ(BwlFwImageCheck(img, 100, 0, CORE_ARM_CR4), BWL_E_FORMAT);
+
+    /* CM3 (43430): stack pointer 0, then a Thumb reset handler inside the image */
+    memset(img, 0, 8);
+    img[4] = 0xED; img[5] = 0x11;                       /* 0x11ed */
+    CHECK_EQ(BwlFwImageCheck(img, sizeof(img), FAKE43430_RAMSIZE, CORE_ARM_CM3), 0);
+    CHECK_EQ(BwlFwImageCheck(img, sizeof(img), FAKE43430_RAMSIZE, CORE_ARM_CR4), BWL_E_FORMAT);
+    img[4] = 0xEC;                                      /* not Thumb */
+    CHECK_EQ(BwlFwImageCheck(img, sizeof(img), FAKE43430_RAMSIZE, CORE_ARM_CM3), BWL_E_FORMAT);
+    img[4] = 0xED; img[7] = 0x40;                       /* outside the image */
+    CHECK_EQ(BwlFwImageCheck(img, sizeof(img), FAKE43430_RAMSIZE, CORE_ARM_CM3), BWL_E_FORMAT);
+    img[7] = 0;
 }
 
 static void
@@ -190,6 +201,14 @@ test_chip_table(void)
     i = BwlChipInfo(0xAAE8, 2);
     CHECK(i != NULL && i->RamBase == 0x170000 && i->F2BlockSize == 256 && i->F2Watermark == 0x40 &&
           i->MesBusyCtrl == (0x40 | MESBUSYCTRL_ENAB) && i->AosNoDecode && i->SrCheck == BWL_SR_RETENTION);
+    /* 43430: brcmfmac names rev 0 43430a0 and rev 1 (A1) plain 43430; rev 2+ is a B0 this driver leaves out */
+    CHECK(strcmp(BwlChipFwName(0xA9A6, 1), "43430") == 0);
+    CHECK(strcmp(BwlChipFwName(0xA9A6, 0), "43430a0") == 0);
+    CHECK(BwlChipFwName(0xA9A6, 2) == NULL);
+    i = BwlChipInfo(0xA9A6, 1);
+    CHECK(i != NULL && i->RamBase == 0 && i->F2BlockSize == 0 && i->F2Watermark == 8 && i->MesBusyCtrl == 0 &&
+          !i->AosNoDecode && i->SrCheck == BWL_SR_CTL1 && i->SrSize == 0x10000 && i->ClmOptional);
+    CHECK(!BwlChipInfo(0x4345, 9)->ClmOptional && !BwlChipInfo(0xAAE8, 2)->ClmOptional);
 }
 
 static void
@@ -376,7 +395,11 @@ static int
 bringup(int model, const unsigned char *fw, unsigned fwlen, const unsigned char *nvtxt, unsigned nvtxtlen,
         const unsigned char *clm, unsigned clmlen, const char *expect_ver, unsigned expect_chunks)
 {
-    const int is43752 = model == FAKE_43752;
+    const int is43752 = model == FAKE_43752, is43430 = model == FAKE_43430;
+    const unsigned exp_chip = is43752 ? 0xAAE8 : is43430 ? 0xA9A6 : 0x4345;
+    const unsigned exp_rev = is43752 ? 2 : is43430 ? 1 : 9;
+    const char *exp_name = is43752 ? "43752" : is43430 ? "43430" : "43456";
+    const char *exp_ver = is43752 ? "18.35.387.23.7" : is43430 ? "7.45.98.118" : "7.45.96.0";
     fake_chip f;
     bwl_dev d;
     unsigned char *nv = malloc(nvtxtlen + BWL_NVRAM_SLACK);
@@ -403,11 +426,11 @@ bringup(int model, const unsigned char *fw, unsigned fwlen, const unsigned char 
         printf("  attach stopped at \"%s\" (detail 0x%x): %s\n", d.Step, d.Detail, f.LastViolation);
         goto out;
     }
-    CHECK_EQ(d.Chip, is43752 ? 0xAAE8 : 0x4345);
-    CHECK_EQ(d.ChipRev, is43752 ? 2 : 9);
-    CHECK(strcmp(BwlChipFwName(d.Chip, d.ChipRev), is43752 ? "43752" : "43456") == 0);
+    CHECK_EQ(d.Chip, exp_chip);
+    CHECK_EQ(d.ChipRev, exp_rev);
+    CHECK(strcmp(BwlChipFwName(d.Chip, d.ChipRev), exp_name) == 0);
     CHECK(d.Info == BwlChipInfo(d.Chip, d.ChipRev));
-    CHECK_EQ(d.NumCores, is43752 ? 5 : 4);              /* CC, (PMU,) 802.11, SDIO, CR4 */
+    CHECK_EQ(d.NumCores, (is43752 || is43430) ? 5 : 4); /* CC, (PMU,) 802.11, SDIO, CR4 or CM3 (, SOCRAM) */
     if (is43752) {
         /* the PMU core, which has no wrapper, is the one BwlChipPmu picks */
         CHECK(BwlChipCore(&d, CORE_PMU, 0) != NULL && BwlChipCore(&d, CORE_PMU, 0)->Base == 0x18005000u);
@@ -415,7 +438,18 @@ bringup(int model, const unsigned char *fw, unsigned fwlen, const unsigned char 
     } else {
         CHECK(BwlChipPmu(&d) == BwlChipCore(&d, CORE_CHIPCOMMON, 0));
     }
-    CHECK(BwlChipCore(&d, CORE_ARM_CR4, 0) != NULL && BwlChipCore(&d, CORE_ARM_CR4, 0)->Wrap == 0x18103000u);
+    if (is43430) {
+        CHECK_EQ(d.Cpu, CORE_ARM_CM3);
+        CHECK(BwlChipCore(&d, CORE_ARM_CR4, 0) == NULL);
+        CHECK(BwlChipCore(&d, CORE_ARM_CM3, 0) != NULL && BwlChipCore(&d, CORE_ARM_CM3, 0)->Wrap == 0x18103000u);
+        CHECK(BwlChipCore(&d, CORE_INTERNAL_MEM, 0) != NULL);
+        CHECK_EQ(d.SrSize, FAKE43430_SRSIZE);          /* the table's 64 KB, not the one retention bank */
+        CHECK_EQ(f.SocramBankIdx, 3);                   /* bank 3 remap off (brcmf_chip_cm3_set_passive) */
+        CHECK_EQ(f.SocramBankPda, 0);
+    } else {
+        CHECK_EQ(d.Cpu, CORE_ARM_CR4);
+        CHECK(BwlChipCore(&d, CORE_ARM_CR4, 0) != NULL && BwlChipCore(&d, CORE_ARM_CR4, 0)->Wrap == 0x18103000u);
+    }
     CHECK(BwlChipCore(&d, CORE_80211, 0) != NULL && BwlChipCore(&d, CORE_80211, 0)->Base == 0x18001000u);
     CHECK(BwlChipCore(&d, CORE_GCI, 0) == NULL);        /* no wrapper: dropped, as in bwfm */
     CHECK(BwlChipCore(&d, 0x8FF, 0) == NULL);
@@ -476,7 +510,7 @@ bringup(int model, const unsigned char *fw, unsigned fwlen, const unsigned char 
     memset(out, 0, sizeof(out));
     CHECK_EQ(BwlGetVar(&d, "ver", out, sizeof(out), &outlen, &fws), 0);
     CHECK_EQ(BwlVerString((const char *)out, outlen, ver, sizeof(ver)), 0);
-    CHECK(strcmp(ver, is43752 ? "18.35.387.23.7" : "7.45.96.0") == 0);
+    CHECK(strcmp(ver, exp_ver) == 0);
     if (expect_ver) {
         char filever[64];
         CHECK_EQ(BwlFwImageVersion(fw, fwlen, filever, sizeof(filever)), 0);
@@ -544,6 +578,16 @@ synthetic_files_trailer(const char *trailer, unsigned char **fw, unsigned *fwlen
         (*clm)[i] = (unsigned char)(i * 7);
     }
     memcpy(*clm, "BLOB", 4);
+}
+
+/* The same, laid out as a CM3 image: stack pointer 0, a Thumb reset handler. */
+static void
+synthetic_files_cm3(const char *trailer, unsigned char **fw, unsigned *fwlen, unsigned char **nv,
+                    unsigned *nvlen, unsigned char **clm, unsigned *clmlen)
+{
+    synthetic_files_trailer(trailer, fw, fwlen, nv, nvlen, clm, clmlen);
+    memset(*fw, 0, 8);
+    (*fw)[4] = 0xED; (*fw)[5] = 0x21;
 }
 
 static void
@@ -1309,6 +1353,9 @@ main(int argc, char **argv)
         } else if (strcmp(chip, "43752") == 0) {
             model = FAKE_43752;
             ramsize = FAKE43752_RAMSIZE;
+        } else if (strcmp(chip, "43430") == 0) {
+            model = FAKE_43430;
+            ramsize = FAKE43430_RAMSIZE - FAKE43430_SRSIZE;
         } else {
             printf("unknown --chip %s\n", chip);
             return 2;
@@ -1323,7 +1370,7 @@ main(int argc, char **argv)
         n = BwlNvramConvert(nv, nvlen, conv, nvlen + BWL_NVRAM_SLACK);
         printf("firmware %u bytes, NVRAM %u bytes of text -> %d, CLM %u bytes\n", fwlen, nvlen, n, clmlen);
         CHECK(n > 0);
-        CHECK_EQ(BwlFwImageCheck(fw, fwlen, ramsize), 0);
+        CHECK_EQ(BwlFwImageCheck(fw, fwlen, ramsize, model == FAKE_43430 ? CORE_ARM_CM3 : CORE_ARM_CR4), 0);
         CHECK(fwlen + (unsigned)n + 0x4000 < ramsize);
         CHECK_EQ(BwlClmCheck(clm, clmlen), 0);
         free(conv);
@@ -1356,6 +1403,13 @@ main(int argc, char **argv)
                                 &fw, &fwlen, &nv, &nvlen, &clm, &clmlen);
         printf("bring-up with synthetic files, simulated BCM43752\n");
         bringup(FAKE_43752, fw, fwlen, nv, nvlen, clm, clmlen, "18.35.387.23.7", 6);
+        free(fw);
+        free(nv);
+        free(clm);
+        synthetic_files_cm3("43430a1-roml/bwltest Version: 7.45.98.118 (bwltest) CRC: 0 Date: 2026",
+                            &fw, &fwlen, &nv, &nvlen, &clm, &clmlen);
+        printf("bring-up with synthetic files, simulated BCM43430\n");
+        bringup(FAKE_43430, fw, fwlen, nv, nvlen, clm, clmlen, "7.45.98.118", 6);
         free(fw);
         free(nv);
         free(clm);

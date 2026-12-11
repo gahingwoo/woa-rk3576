@@ -311,6 +311,8 @@ RecordChip(_In_ PBWL_DEVICE_CONTEXT Ctx)
     BwlPutULong(Ctx, L"ChipRev", d->ChipRev);
     BwlPutULong(Ctx, L"RamBase", d->RamBase);
     BwlPutULong(Ctx, L"RamSize", d->RamSize);
+    BwlPutULong(Ctx, L"SrSize", d->SrSize);
+    BwlPutULong(Ctx, L"CpuCore", d->Cpu);
     BwlPutULong(Ctx, L"PmuRev", d->PmuRev);
     BwlPutULong(Ctx, L"SrCapable", d->SrCapable);
     BwlPutULong(Ctx, L"SdioCoreRev", sd ? sd->Rev : 0xFFFFFFFFu);
@@ -417,6 +419,13 @@ BwlBringUp(_In_ PBWL_DEVICE_CONTEXT Ctx)
     if (NT_SUCCESS(status)) {
         (VOID)RtlStringCchPrintfW(name, RTL_NUMBER_OF(name), L"brcmfmac%S-sdio.clm_blob", base);
         status = BwlLoadFile(Ctx, name, BWL_CLM_MAX_BYTES, &clm, &clmLen);
+        if (!NT_SUCCESS(status) && d->Info != NULL && d->Info->ClmOptional) {
+            /* brcmfmac: the CLM blob is optional; the firmware's own CLM data is used */
+            BwlPutWString(Ctx, L"ClmMissing", name);
+            clm = NULL;
+            clmLen = 0;
+            status = STATUS_SUCCESS;
+        }
     }
     BwlPutULong(Ctx, L"FileStatus", (ULONG)status);
     if (!NT_SUCCESS(status)) {
@@ -498,11 +507,13 @@ BwlBringUp(_In_ PBWL_DEVICE_CONTEXT Ctx)
         BwlPutString(Ctx, L"MacAddress", text);
     }
 
-    BwlCrumb(Ctx, "control: clmload");
-    r = BwlClmLoad(d, clm, clmLen, &chunks, &clmStatus, &fws);
-    BwlPutULong(Ctx, L"ClmChunks", chunks);
-    BwlPutULong(Ctx, L"ClmStatus", clmStatus);
-    BwlPutULong(Ctx, L"ClmResult", (ULONG)r);
+    if (clm != NULL) {
+        BwlCrumb(Ctx, "control: clmload");
+        r = BwlClmLoad(d, clm, clmLen, &chunks, &clmStatus, &fws);
+        BwlPutULong(Ctx, L"ClmChunks", chunks);
+        BwlPutULong(Ctx, L"ClmStatus", clmStatus);
+        BwlPutULong(Ctx, L"ClmResult", (ULONG)r);
+    }
 
     BwlCrumb(Ctx, "control: ver");
     RtlZeroMemory(text, sizeof(text));

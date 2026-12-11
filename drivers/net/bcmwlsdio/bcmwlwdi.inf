@@ -1,7 +1,8 @@
 ;
 ; bcmwlwdi.inf - Broadcom BCM43456 Wi-Fi (AMPAK AP6256, LCKFB TaishanPi 3M)
 ; and BCM43752 Wi-Fi (BW3752-50B1, ArmSoM CM5 on the CM5-IO) on the RK3576
-; SDIO controller, as a WDI miniport for Windows' own Wi-Fi on Windows 10
+; SDIO controller, and BCM43430 Wi-Fi (AMPAK AP6212, JLCLab TaishanPi 1M)
+; on the RK3566 one, as a WDI miniport for Windows' own Wi-Fi on Windows 10
 ; 2004..22H2 (build 19041..19045), which has no WiFiCx.
 ;
 ; Windows 11 takes bcmwlwifi.inf (WiFiCx) instead: the models section for
@@ -41,6 +42,7 @@ bwlsdflt.sys = 1
 %BCMWL.DeviceDesc% = BCMWL_Inst,SD\VID_02D0&PID_4345&FN_1
 %BCMWL.43752Desc%  = BCMWL_Inst,SD\VID_02D0&PID_AAE8&FN_1
 %BCMWL.43752Desc%  = BCMWL_Inst,SD\VID_02D0&PID_AAE7&FN_1
+%BCMWL.43430Desc%  = BCMWL_Inst,SD\VID_02D0&PID_A9A6&FN_1
 
 ; Windows 11: bcmwlwifi.inf
 [Standard.NTARM64.10.0...22000]
@@ -130,5 +132,6 @@ ProviderName      = "woa-rk3576"
 DiskName          = "Broadcom SDIO Wi-Fi (WDI) Installation Disk"
 BCMWL.DeviceDesc  = "Broadcom BCM43456 Wi-Fi (SDIO, WDI)"
 BCMWL.43752Desc   = "Broadcom BCM43752 Wi-Fi (SDIO, WDI)"
+BCMWL.43430Desc   = "Broadcom BCM43430 Wi-Fi (SDIO, WDI)"
 BCMWL.SvcDesc     = "Broadcom SDIO Wi-Fi driver (Windows 10, WDI)"
 BWLSDFLT.SvcDesc  = "SDIO function filter for the Broadcom Wi-Fi (sdport removal fix)"

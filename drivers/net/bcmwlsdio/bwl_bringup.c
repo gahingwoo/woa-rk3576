@@ -143,7 +143,7 @@ BwlDownload(bwl_dev *Dev, const u8 *Fw, u32 FwLen, const u8 *Nvram, u32 NvramLen
     if (Dev->RamSize == 0 || Dev->ClkState == BWL_CLK_NONE) {
         return BWL_E_STATE;
     }
-    r = BwlFwImageCheck(Fw, FwLen, Dev->RamSize);
+    r = BwlFwImageCheck(Fw, FwLen, Dev->RamSize, Dev->Cpu);
     if (r) {
         return r;
     }

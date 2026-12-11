@@ -297,6 +297,9 @@ Alternative: the same offline from the rescue Windows (`dism /Image:D:\
 7. Optional: the firmware's supplicant: `FwSupplicant` 1, `Passphrase`
    (REG_SZ) on the function 1 key, restart, join that network.
 8. CM5-IO (BCM43752): the same with `install-firmware.ps1 -Chip 43752`.
+9. TaishanPi 1M (BCM43430): the same with `install-firmware.ps1 -Chip 43430`,
+   firmware in ACPI mode; expect `CpuCore` 0x82a, `RamBase` 0, `SrSize`
+   0x10000, `Has5GHz` 0, 2.4 GHz networks only.
 
 The binary binds NetAdapterCx 2.1 and WiFiCx 1.0 (the KMDF stub does it
 before DriverEntry, under either INF). A Windows build must register at
@@ -480,6 +483,29 @@ Armbian 43456 files: none stated, so fetched on the board, not shipped.
 The firmware's trailer is a `<FW-TAG> ... Version=` line, not the 43456's
 `Version: `; `BwlFwImageVersion` reads both. CI runs the driver's core
 over the three files against a simulated BCM43752.
+
+### TaishanPi 1M (BCM43430, AP6212)
+
+`install-firmware.ps1 -Chip 43430` fetches, from the same commit, the
+files Linux loads on the 1M under Armbian (no `lckfb,tspi-rk3566` file
+exists, so the generic names):
+
+| File | |
+|---|---|
+| `brcmfmac43430-sdio.bin` | 419 798 bytes, 7.45.98.118 (`43430a1-roml`, Cypress, 2021-03-30), SHA-256 `93f3c40c...59f40d` |
+| `brcmfmac43430-sdio.clm_blob` | 4 733 bytes, SHA-256 `3376b9c9...2022aa` |
+| `brcmfmac43430-sdio.txt` (NVRAM) | 902 bytes, `AP6212_NVRAM_V1.0_20140603`, SHA-256 `f7ab3c14...ae8d99` |
+| `BCM43430A1.hcd` (Bluetooth) | 33 376 bytes, `ap6212/bcm43438a1.hcd` ("BCM43438A1 26MHz AP6212A1_CL1"), SHA-256 `d396912a...a5da0` |
+
+The `.bin` and `.clm_blob` are byte for byte linux-firmware's
+`cypress/cyfmac43430-sdio.*` (commit `3df9ea0b9bb2`), under
+`LICENCE.cypress`: reproduction and distribution in object code, solely
+for use with Cypress chips. So unlike the other sets these two could ship
+in a package, with that licence text next to them. The NVRAM and the
+patchram are AMPAK's with no licence; linux-firmware's
+`brcmfmac43430-sdio.AP6212.txt` (GPL-2.0+) has the same values without the
+out-of-band wake lines and could replace the NVRAM if shipping is wanted.
+For now all four are fetched on the board, as for the other chips.
 
 The NVRAM's `macaddr=00:90:4c:c5:12:38` is AMPAK's placeholder, the same on
 every AP6256. Later the driver needs a stable per-board address (for
