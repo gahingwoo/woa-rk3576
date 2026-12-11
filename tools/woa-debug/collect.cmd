@@ -121,6 +121,10 @@ if exist "%STICK%\woa-debug\drivers" (
   )
   rem re-run the device list so the before/after is visible in one place
   pnputil /enum-devices > "%OUT%\51-devices-after-drvload.txt" 2>&1
+  rem Why drvload said "requires reboot": setupapi writes the reason here.
+  rem A package whose service is already loaded, a boot-start driver of the
+  rem same name in boot.wim, is one: the device then runs the old image.
+  copy /y X:\Windows\INF\setupapi.dev.log "%OUT%\52-setupapi-dev.log" >nul 2>&1
 )
 
 rem --- PROBE: how many CPUs the kernel actually started ---------------------
@@ -139,8 +143,11 @@ rem signing), bound but failed to start (the error code says why), or started
 rem with no child (the controller is up and the card is not).
 pnputil /enum-devices /class SDHost > "%OUT%\71-sdhost.txt" 2>&1
 echo   %TIME%  71-sdhost.txt >> "%OUT%\00-index.txt"
-pnputil /enum-devices /deviceid "ACPI\RKCPFE2C" >> "%OUT%\71-sdhost.txt" 2>&1
-pnputil /enum-devices /deviceid "ACPI\RKCP0D40" >> "%OUT%\71-sdhost.txt" 2>&1
+rem Each host with its children: which controller an SD\ child, sdstor,
+rem hangs under. RK3566 boards use RKCP6D40 / RKCP6E2C / RKCP6E2D.
+for %%H in (RKCP0D40 RKCPFE2C RKCPFE2D RKCP6D40 RKCP6E2C RKCP6E2D) do (
+  pnputil /enum-devices /deviceid "ACPI\%%H" /relations >> "%OUT%\71-sdhost.txt" 2>&1
+)
 
 rem --- PROBE: which third-party drivers are staged and loadable -------------
 rem /enum-drivers lists the driver store; 40-drivers.txt has said "no published
@@ -164,7 +171,7 @@ rem   RKCP3001 I2C  rk3xi2c   ARMH0330 DMA pl330dma  RKCP6543 GMAC dwc_eqos
 rem   RKCP3003 SPI  rk3xspi   RKCP9271 touch gt9271 (with vhf below it)
 rem They keep no registry diagnostics; what they log goes to WPP and the
 rem in-flight recorder, which WinPE cannot read back.
-for %%H in (RKCP0D40 RKCPFE2C RKCP3002 RKCP3001 ARMH0330 RKCP6543 RKCP3003 RKCP9271) do (
+for %%H in (RKCP0D40 RKCPFE2C RKCP3002 RKCP3001 ARMH0330 RKCP6543 RKCP3003 RKCP9271 RKCP6D40 RKCP6E2C RKCP6E2D RKCP1ED0 RKCP0ADC RKCP6ADC) do (
   echo ===== ACPI\%%H >> "%OUT%\74-our-devices.txt"
   pnputil /enum-devices /deviceid "ACPI\%%H" /drivers >> "%OUT%\74-our-devices.txt" 2>&1
 )
@@ -177,7 +184,11 @@ rem arbiter granted), Device Parameters, and whether a child node exists.
 rem A controller Started with no child under it is the shape both the eMMC
 rem and the SD slot have been stuck in.
 reg query "HKLM\SYSTEM\CurrentControlSet\Enum\ACPI\RKCP0D40" /s > "%OUT%\75-emmc-enum.txt" 2>&1
+reg query "HKLM\SYSTEM\CurrentControlSet\Enum\ACPI\RKCP6D40" /s >> "%OUT%\75-emmc-enum.txt" 2>&1
 reg query "HKLM\SYSTEM\CurrentControlSet\Enum\ACPI\RKCPFE2C" /s > "%OUT%\76-sd-enum.txt" 2>&1
+reg query "HKLM\SYSTEM\CurrentControlSet\Enum\ACPI\RKCP6E2C" /s >> "%OUT%\76-sd-enum.txt" 2>&1
+reg query "HKLM\SYSTEM\CurrentControlSet\Enum\ACPI\RKCP6E2D" /s >> "%OUT%\76-sd-enum.txt" 2>&1
+reg query "HKLM\SYSTEM\CurrentControlSet\Enum\SD" /s >> "%OUT%\76-sd-enum.txt" 2>&1
 echo   %TIME%  75/76-storage-enum >> "%OUT%\00-index.txt"
 
 rem --- PROBE: the GPIO controllers -----------------------------------------
@@ -194,7 +205,7 @@ rem sc.exe is not in every WinPE (it is absent from the ADK 22621 image), so
 rem read the service keys instead. Start and ErrorControl say how the driver
 rem was meant to load; a driver that never loaded has no Enum subkey.
 type nul > "%OUT%\78-services.txt"
-for %%S in (dwcsdhc dwcmshc rk3xgpio rk3xi2c pl330dma dwc_eqos rk3xspi gt9271 vhf) do (
+for %%S in (dwcsdhc dwcmshc rk3xgpio rk3xi2c pl330dma dwc_eqos rk3xspi gt9271 vhf rkled rk3xsaradc) do (
   reg query "HKLM\SYSTEM\CurrentControlSet\Services\%%S" /s >> "%OUT%\78-services.txt" 2>&1
 )
 reg query "HKLM\SYSTEM\CurrentControlSet\Services\sdbus" /s >> "%OUT%\78-services.txt" 2>&1
@@ -238,6 +249,7 @@ pause
 echo list disk > "%OUT%\dp3.txt"
 diskpart /s "%OUT%\dp3.txt" > "%OUT%\80-sd-before.txt" 2>&1
 pnputil /enum-devices /deviceid "ACPI\RKCPFE2C" /relations > "%OUT%\81-sd-dev-before.txt" 2>&1
+pnputil /enum-devices /deviceid "ACPI\RKCP6E2C" /relations >> "%OUT%\81-sd-dev-before.txt" 2>&1
 echo   %TIME%  80/81 sd-before >> "%OUT%\00-index.txt"
 
 echo.
@@ -245,6 +257,7 @@ echo  Step 2 of 3: EJECT the card now, wait two seconds, then press a key.
 pause
 diskpart /s "%OUT%\dp3.txt" > "%OUT%\82-sd-ejected.txt" 2>&1
 pnputil /enum-devices /deviceid "ACPI\RKCPFE2C" /relations > "%OUT%\83-sd-dev-ejected.txt" 2>&1
+pnputil /enum-devices /deviceid "ACPI\RKCP6E2C" /relations >> "%OUT%\83-sd-dev-ejected.txt" 2>&1
 echo   %TIME%  82/83 sd-ejected >> "%OUT%\00-index.txt"
 
 echo.
@@ -252,6 +265,7 @@ echo  Step 3 of 3: RE-INSERT the card, wait two seconds, then press a key.
 pause
 diskpart /s "%OUT%\dp3.txt" > "%OUT%\84-sd-reinserted.txt" 2>&1
 pnputil /enum-devices /deviceid "ACPI\RKCPFE2C" /relations > "%OUT%\85-sd-dev-reinserted.txt" 2>&1
+pnputil /enum-devices /deviceid "ACPI\RKCP6E2C" /relations >> "%OUT%\85-sd-dev-reinserted.txt" 2>&1
 echo   %TIME%  84/85 sd-reinserted >> "%OUT%\00-index.txt"
 del "%OUT%\dp3.txt" 2>nul
 
