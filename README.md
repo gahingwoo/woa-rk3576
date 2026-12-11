@@ -1,8 +1,8 @@
-# woa-rk3576
+# woa-rockchip
 
 English | [简体中文](README.zh-CN.md)
 
-[![CI](https://github.com/gahingwoo/woa-rk3576/actions/workflows/ci.yml/badge.svg)](https://github.com/gahingwoo/woa-rk3576/actions/workflows/ci.yml)
+[![CI](https://github.com/gahingwoo/woa-rockchip/actions/workflows/ci.yml/badge.svg)](https://github.com/gahingwoo/woa-rockchip/actions/workflows/ci.yml)
 [![License: GPL-2.0](https://img.shields.io/badge/license-GPL--2.0-blue.svg)](LICENSE)
 
 Windows on Arm drivers for Rockchip RK3576 boards (ArmSoM CM5-IO, JLCLab (LCKFB)
@@ -17,7 +17,7 @@ Windows 11 23H2 on the eMMC (NVMe on the ROCK 4D). The firmware comes first:
 1. Write the edk2-rk3576 firmware to the eMMC as the whole image (ROCK 4D:
    SPI NOR and NVMe, see [its notes](docs/INSTALL.md#radxa-rock-4d)).
 2. Follow [docs/INSTALL.md](docs/INSTALL.md): WinPE stick from the
-   [latest release](https://github.com/gahingwoo/woa-rk3576/releases/latest),
+   [latest release](https://github.com/gahingwoo/woa-rockchip/releases/latest),
    `install.wim` from a Windows 11 23H2 ARM64 ISO, one script.
 
 [Maskrom Studio](https://github.com/gahingwoo/maskrom-studio) does the same
@@ -45,10 +45,10 @@ The ROCK 4D runs Windows from its NVMe drive.
 | GPIO, I2C, SPI, DMA | rk3xgpio, rk3xi2c, rk3xspi, pl330dma | board-tested | board-tested | not tried | drivers start |
 | 40-pin header for apps | rk3xuart, inbox rhproxy | CI only | CI only | CI only | off by default in firmware; [40-pin header](docs/pin40.md) |
 | Display, framebuffer | inbox BasicDisplay | board-tested | board-tested | board-tested | one mode |
-| Display, GPU | [wddm-mali-g52](https://github.com/gahingwoo/wddm-mali-g52) | board-tested | board-tested | board-tested | |
+| Display, GPU | [wddm-mali](https://github.com/gahingwoo/wddm-mali) | board-tested | board-tested | board-tested | |
 | Touch (DSI screen) | gt9271 | CI only | board-tested | n/a | |
 | Headphone jack, microphone | rk3xi2sbus, csaudiork3x, es8323 | n/a | board-tested | board-tested | ROCK 4D: jack detect (rk3xsaradc) not tried |
-| HDMI audio | the same | CI only | board-tested | board-tested | with wddm-mali-g52 |
+| HDMI audio | the same | CI only | board-tested | board-tested | with wddm-mali |
 | Bluetooth | bcm4345bt | board-tested | board-tested | none | no voice. CM5-IO: radio up, pairing not tried |
 | Wi-Fi | bcmwlwifi (Windows 11), bcmwlwdi (Windows 10) | board-tested | board-tested | none | 2.4 GHz; 5 GHz fails on one router on channel 36. ROCK 4D: no driver for its AIC8800. [wireless](docs/dev/wireless.md) |
 | NPU | [woa-rk3576-npu](https://github.com/gahingwoo/woa-rk3576-npu) | board-tested | board-tested | board-tested | CM5-IO: tested on Windows 10 |
@@ -64,13 +64,13 @@ Each result is from one board. Details: [features](docs/features.md).
 
 ## Releases
 
-[Release 0.6.3](https://github.com/gahingwoo/woa-rk3576/releases/tag/0.6.3)
+[Release 0.6.3](https://github.com/gahingwoo/woa-rockchip/releases/tag/0.6.3)
 carries the WinPE image (`woa-rk3576-winpe-0.6.3.img.xz`), one driver
 package for all three boards (`rk3576-drivers-arm64-0.6.3.zip`, with
 `install.cmd`), the tools (`rk3576-tools-arm64-0.6.3.zip`) and
 `SHA256SUMS.txt`. Use it with firmware edk2-rk3576 0.6.2.
 
-The [`ci`](https://github.com/gahingwoo/woa-rk3576/releases/tag/ci)
+The [`ci`](https://github.com/gahingwoo/woa-rockchip/releases/tag/ci)
 pre-release holds the WinPE image of the latest successful build of `main`
 (`woa-rk3576-winpe-ci-<sha>.img.xz`). Every successful build replaces it and
 it is untested as a whole. Use a tagged release unless you need a change

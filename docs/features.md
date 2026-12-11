@@ -22,7 +22,7 @@ What each feature needs under Windows 11 23H2. Status per board is in the
 Without a GPU driver, the inbox BasicDisplay scans out the firmware's
 framebuffer: one mode, no hot-plug, drawn on the CPU.
 
-With [wddm-mali-g52](https://github.com/gahingwoo/wddm-mali-g52) (TaishanPi
+With [wddm-mali](https://github.com/gahingwoo/wddm-mali) (TaishanPi
 3M, ROCK 4D) the desktop is drawn on the Mali-G52, the DSI screen can be turned to
 landscape and has a brightness slider, and HDMI hot-plug and HDMI audio
 work (DSI on the TaishanPi 3M only). Its settings are in that repository.
@@ -37,7 +37,7 @@ points. The firmware declares the controller (`\_SB.I2C0.TCH0`,
 
 - Headphone jack and jack microphone: rk3xi2sbus, es8323 and csaudiork3x
   1.0.0.135 or later. Keep the installed pl330dma.
-- HDMI audio: the same drivers, with wddm-mali-g52 driving HDMI (its
+- HDMI audio: the same drivers, with wddm-mali driving HDMI (its
   `HdmiHpd` setting at 3).
 - ROCK 4D: headphones, microphone and HDMI audio work with the same
   drivers. Its jack has no detect switch; detection through rk3xsaradc is

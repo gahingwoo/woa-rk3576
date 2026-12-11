@@ -6,17 +6,17 @@ RK3576 板子在 Windows on Arm 下给用户用的程序，打成一个包，安
 
 | 文件 | 是什么 | 来自 |
 |---|---|---|
-| `rk-monitor.exe` | 托盘监视器和桌面小部件：CPU、GPU 和 NPU 占用，温度（[tools/rk-monitor](../rk-monitor/README.zh-CN.md)） | woa-rk3576 |
+| `rk-monitor.exe` | 托盘监视器和桌面小部件：CPU、GPU 和 NPU 占用，温度（[tools/rk-monitor](../rk-monitor/README.zh-CN.md)） | woa-rockchip |
 | `npu\rknputest.exe` | NPU 驱动的测试工具（`rknputest info`、`rknputest m6`） | woa-rk3576-npu |
 | `npu\charsiu_run.exe` | 在 NPU 上运行语言模型（gguf） | woa-rk3576-npu（charsiu，为 Windows 构建） |
 | `npu\bin\charsiu.cmd`、`npu\charsiu.ps1` | `charsiu` 命令（在系统 Path 上）：`charsiu`、`charsiu run`、`charsiu pull`、`charsiu serve`、`charsiu doctor` | woa-rk3576-npu（`win/`） |
 | `npu\charsiu_serve.exe`、`npu\charsiu_check.exe`、`npu\zoo.txt`、`npu\config.ini` | `charsiu serve` 和 `charsiu pull` 用到的文件；Charsiu Desktop 运行的就是 `charsiu serve` | woa-rk3576-npu |
 | `npu\rknpu-perfcounters.ps1` | 手动注册 NPU 计数器（安装程序会自动做这一步） | woa-rk3576-npu |
-| `setup\` | 安装程序的脚本，保留下来用于首次启动、计数器任务和卸载 | woa-rk3576 |
-| `setup\rk3576-browser-gpu.ps1` | 去掉旧版工具包加上的浏览器开关（[BROWSER-GPU.zh-CN.md](BROWSER-GPU.zh-CN.md)） | woa-rk3576 |
+| `setup\` | 安装程序的脚本，保留下来用于首次启动、计数器任务和卸载 | woa-rockchip |
+| `setup\rk3576-browser-gpu.ps1` | 去掉旧版工具包加上的浏览器开关（[BROWSER-GPU.zh-CN.md](BROWSER-GPU.zh-CN.md)） | woa-rockchip |
 | `VERSION.txt` | 这个包的版本，以及构建它所用的 commit | CI |
 
-woa-rk3576 每次 push，CI 都会构建它，产物名为 `rk3576-tools-arm64`：
+woa-rockchip 每次 push，CI 都会构建它，产物名为 `rk3576-tools-arm64`：
 rk-monitor 来自本仓库，rknputest 和 charsiu（按它的 `win/mkpkg.sh` 打包，不含安装脚本）来自 woa-rk3576-npu，
 用的是 `.github/workflows/ci.yml` 里 `NPU_REF` 指定的 commit。
 

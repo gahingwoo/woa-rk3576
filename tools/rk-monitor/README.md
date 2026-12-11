@@ -31,7 +31,7 @@ and rk-monitor looks for it again every 30 seconds, so it picks the
 counters up once the driver or the registration arrives:
 
 - GPU: `maliwddm-counters.cmd install` from the maliwddm package
-  (wddm-mali-g52), after every driver update;
+  (wddm-mali), after every driver update;
 - NPU: `rknpu-perfcounters.ps1` from the rknpu package (woa-rk3576-npu,
   docs/PERFCOUNTERS.md), as administrator, after every driver update.
 

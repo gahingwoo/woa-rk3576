@@ -25,7 +25,7 @@ Windows 没有这颗 SoC 的时钟、复位、电源域和引脚驱动，所以�
 | 音频 | `RKCP3004`, `RKCP8388` | [rk3xi2sbus, csaudiork3x, es8323](../../drivers/audio) | （[音频](audio.zh-CN.md)） |
 | NVMe | PCIe | 系统自带 stornvme | |
 | USB | `PNP0D10` | 系统自带 usbxhci | |
-| GPU 和显示 | `RKCP7402`, `RKCP7403` | [wddm-mali-g52](https://github.com/gahingwoo/wddm-mali-g52) | WDDM |
+| GPU 和显示 | `RKCP7402`, `RKCP7403` | [wddm-mali](https://github.com/gahingwoo/wddm-mali) | WDDM |
 | NPU | `RKCP3576` | [woa-rk3576-npu](https://github.com/gahingwoo/woa-rk3576-npu) | KMDF |
 | 视频解码器（VDPU383） | `RKCP0383` | [vdpu383](../../drivers/video/vdpu383)（[视频解码](video-decode.zh-CN.md)） | KMDF |
 

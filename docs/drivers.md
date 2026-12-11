@@ -4,13 +4,13 @@ English | [简体中文](drivers.zh-CN.md)
 
 How to put a driver into an installed Windows on these boards, and how to
 replace one that is already running. The same rules apply to the drivers of
-this repository, [wddm-mali-g52](https://github.com/gahingwoo/wddm-mali-g52)
+this repository, [wddm-mali](https://github.com/gahingwoo/wddm-mali)
 and [woa-rk3576-npu](https://github.com/gahingwoo/woa-rk3576-npu).
 
 ## All of them at once
 
 The [driver package](../tools/rk3576-drivers/README.md)
-(`rk3576-drivers-arm64-0.6.3.zip` in [release 0.6.3](https://github.com/gahingwoo/woa-rk3576/releases/tag/0.6.3)) holds every driver for the
+(`rk3576-drivers-arm64-0.6.3.zip` in [release 0.6.3](https://github.com/gahingwoo/woa-rockchip/releases/tag/0.6.3)) holds every driver for the
 three boards and an `install.cmd` that installs the board's list.
 
 ## Before anything: the clock

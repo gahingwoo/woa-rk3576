@@ -40,7 +40,7 @@ boot. So the image is applied with DISM from this repository's WinPE.
   [flash.gahingwoo.com](https://flash.gahingwoo.com/), "UEFI firmware, whole
   image". How: [edk2-rk3576 flashing](https://edk2.gahingwoo.com/flash.html).
 - The WinPE image from this repository's
-  [latest release](https://github.com/gahingwoo/woa-rk3576/releases/latest)
+  [latest release](https://github.com/gahingwoo/woa-rockchip/releases/latest)
   (0.6.3), and a USB stick large enough for it and `install.wim`.
 - `install.wim` or `install.esd` from a Windows 11 23H2 ARM64 ISO.
 - A USB keyboard. On the TaishanPi 3M, an HDMI monitor or LCKFB's DSI screen.
@@ -106,7 +106,7 @@ After the first boot:
 
 - set the clock up as in [troubleshooting](troubleshooting.md#the-clock-is-wrong-after-every-boot)
   (TaishanPi 3M);
-- install the [driver package](https://github.com/gahingwoo/woa-rk3576/releases/tag/0.6.3) `rk3576-drivers-arm64-0.6.3.zip`:
+- install the [driver package](https://github.com/gahingwoo/woa-rockchip/releases/tag/0.6.3) `rk3576-drivers-arm64-0.6.3.zip`:
   `install.cmd /online <board>`, then restart. It has every driver,
   the GPU's included ([driver package](../tools/rk3576-drivers/README.md)).
 
@@ -136,7 +136,7 @@ installation from WinPE without erasing it. Other ways:
   table.
 - With LCKFB's DSI screen attached, the firmware uses it instead of HDMI,
   and Windows shows its picture there in portrait (landscape with
-  wddm-mali-g52). To install over HDMI, unplug the screen's ribbon with the
+  wddm-mali). To install over HDMI, unplug the screen's ribbon with the
   power off.
 - Keep a USB keyboard at hand for WinPE and the first setup.
 

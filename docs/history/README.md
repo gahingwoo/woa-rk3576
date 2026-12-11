@@ -14,4 +14,4 @@ dates and may not match `main`. The current pages are linked from the
 Older versions of any page, including the long README and install guide
 before their rewrites, are in the git log (`git log -p -- README.md`,
 `git log -p -- docs/INSTALL.md`) and the
-[release notes](https://github.com/gahingwoo/woa-rk3576/releases).
+[release notes](https://github.com/gahingwoo/woa-rockchip/releases).

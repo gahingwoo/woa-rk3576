@@ -3,8 +3,8 @@
 [English](README.md) | 简体中文
 
 RK3576 板子的全部 Windows 驱动打成一个 zip：`rk3576-drivers-arm64-<版本>.zip`，一个版本号，一个安装脚本。
-Maskrom Studio 按所选的板子安装它。从 [0.6.3 正式版](https://github.com/gahingwoo/woa-rk3576/releases/tag/0.6.3)下载
-（[`ci` 预发布版](https://github.com/gahingwoo/woa-rk3576/releases/tag/ci)里是 `main` 未经测试的构建）。
+Maskrom Studio 按所选的板子安装它。从 [0.6.3 正式版](https://github.com/gahingwoo/woa-rockchip/releases/tag/0.6.3)下载
+（[`ci` 预发布版](https://github.com/gahingwoo/woa-rockchip/releases/tag/ci)里是 `main` 未经测试的构建）。
 
 ## 里面有什么
 
@@ -93,6 +93,6 @@ Windows 10 on Arm 的 Windows PowerShell 是 x86 程序；这时脚本经 `Sysna
 ## 构建
 
 `.github/workflows/drivers.yml` 用同一个提交构建并签名本仓库的驱动（`build-woa.ps1`），
-从 wddm-mali-g52 和 woa-rk3576-npu 最近一次成功的构建取 maliwddm 和 rknpu，再运行 `assemble.py`；Windows 10 会装到的驱动若要求高于 KMDF 1.31，它会报错（GPU 和 NPU 只警告）。
+从 wddm-mali 和 woa-rk3576-npu 最近一次成功的构建取 maliwddm 和 rknpu，再运行 `assemble.py`；Windows 10 会装到的驱动若要求高于 KMDF 1.31，它会报错（GPU 和 NPU 只警告）。
 `test_assemble.py` 测试它；工作流还会在 Windows runner 上为每块板子规划一次在线安装，
 并用 `test_online.ps1` 拿虚构的设备跑一遍重启后的检查。

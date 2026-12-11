@@ -3,7 +3,7 @@
 English | [简体中文](BROWSER-GPU.zh-CN.md)
 
 Edge, Chrome and WebView2 need no switch on the fixed maliwddm
-(wddm-mali-g52 2df1808 or later). They render through DirectComposition at
+(wddm-mali 2df1808 or later). They render through DirectComposition at
 60 fps at 1440p (JLCLab (LCKFB) TaishanPi 3M and CM5-IO, 2026-11-27).
 
 Version 1 of `setup\rk3576-browser-gpu.ps1` added
@@ -12,7 +12,7 @@ helped. With it, Chromium presents through ANGLE's blt-model swap chain:
 those presents never reached the screen on an older maliwddm (a white Edge
 window), and they reach it at 32 fps on the fixed one. An older maliwddm
 without the switch falls back to software rendering, which is usable.
-wddm-mali-g52 `docs/EDGE-PRESENT.md` has the measurements.
+wddm-mali `docs/EDGE-PRESENT.md` has the measurements.
 
 The script now only takes out what version 1 added. It never adds anything.
 

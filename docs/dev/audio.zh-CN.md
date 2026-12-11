@@ -7,11 +7,11 @@
 | 端点 | 板子 | 固件设置 | Windows 驱动 | 状态 |
 |---|---|---|---|---|
 | 耳机孔和耳机孔麦克风（ES8388） | JLCLab (LCKFB) TaishanPi 3M | `PcdAnalogAudioPreset`（这块板子上为 TRUE） | rk3xi2sbus、csaudiork3x 1.0.0.135 或更新、es8323、pl330dma | 板测 |
-| HDMI 输出，48 kHz 立体声 | TaishanPi 3M | `PcdHdmiAudioPreset`（TRUE） | 同上，另加负责 HDMI 的 wddm-mali-g52 | 板测 |
+| HDMI 输出，48 kHz 立体声 | TaishanPi 3M | `PcdHdmiAudioPreset`（TRUE） | 同上，另加负责 HDMI 的 wddm-mali | 板测 |
 | HDMI 输出 | CM5-IO | `PcdHdmiAudioPreset`（TRUE） | 同上 | 仅 CI |
 | ES8388：CN3 排针（OUT2 在测试点上），LIN2/RIN2 差分麦克风焊盘 | CM5-IO | edk2-rk3576 0.5.0 | 同上，es8323 中断可选 | 仅 CI |
 | ES8388：耳机孔，LIN1 麦克风 | ROCK 4D | edk2-rk3576 0.5.0 | 同上 | 板测（插拔检测没试过） |
-| HDMI 输出 | ROCK 4D | edk2-rk3576 0.5.0 | 同上，另加负责 HDMI 的 wddm-mali-g52 | 板测 |
+| HDMI 输出 | ROCK 4D | edk2-rk3576 0.5.0 | 同上，另加负责 HDMI 的 wddm-mali | 板测 |
 
 这些需要 0.5.0 或更新的 edk2-rk3576 固件。USB 音频设备用 Windows 自带的
 USB Audio Class 驱动就能用。

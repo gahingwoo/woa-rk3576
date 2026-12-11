@@ -2,13 +2,13 @@
 
 [English](BROWSER-GPU.md) | 简体中文
 
-修好的 maliwddm（wddm-mali-g52 2df1808 或更新）上，Edge、Chrome 和 WebView2 不需要任何
+修好的 maliwddm（wddm-mali 2df1808 或更新）上，Edge、Chrome 和 WebView2 不需要任何
 开关。它们通过 DirectComposition 渲染，1440p 下 60 fps（JLCLab (LCKFB) TaishanPi 3M 和 CM5-IO，2026-11-27）。
 
 `setup\rk3576-browser-gpu.ps1` 的第 1 版把 `--disable-direct-composition` 加到了它们的
 启动入口上。这个开关从来没有起作用。加上它，Chromium 通过 ANGLE 的 blt 模型交换链呈现：
 在旧的 maliwddm 上这些画面根本到不了屏幕（Edge 窗口一片白），在修好的驱动上只有 32 fps。
-旧的 maliwddm 不加开关时会退回软件渲染，可以正常使用。测量结果见 wddm-mali-g52 的
+旧的 maliwddm 不加开关时会退回软件渲染，可以正常使用。测量结果见 wddm-mali 的
 `docs/EDGE-PRESENT.md`。
 
 现在这个脚本只去掉第 1 版加上的东西，从不添加任何东西。

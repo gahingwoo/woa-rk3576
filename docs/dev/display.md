@@ -8,7 +8,7 @@ screen) and hands over a UEFI GOP framebuffer, and the inbox BasicDisplay
 driver scans it out. That gives the mode UEFI chose and nothing else: no mode
 changes, no hot-plug, no acceleration.
 
-[wddm-mali-g52](https://github.com/gahingwoo/wddm-mali-g52) is a WDDM driver
+[wddm-mali](https://github.com/gahingwoo/wddm-mali) is a WDDM driver
 for the Mali-G52 that also owns the display: the desktop is composed on the
 GPU and scanned out by VOP2, with rotation, DSI brightness, HDMI hot-plug at
 the monitor's own timing, and HDMI audio. It binds the firmware's ACPI

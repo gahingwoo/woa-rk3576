@@ -7,17 +7,17 @@ bundle that installs into `%ProgramFiles%\RK3576`:
 
 | file | what it is | from |
 |---|---|---|
-| `rk-monitor.exe` | the tray monitor and desktop widget: CPU, GPU and NPU use, temperatures ([tools/rk-monitor](../rk-monitor/README.md)) | woa-rk3576 |
+| `rk-monitor.exe` | the tray monitor and desktop widget: CPU, GPU and NPU use, temperatures ([tools/rk-monitor](../rk-monitor/README.md)) | woa-rockchip |
 | `npu\rknputest.exe` | the NPU driver's test tool (`rknputest info`, `rknputest m6`) | woa-rk3576-npu |
 | `npu\charsiu_run.exe` | runs a language model (gguf) on the NPU | woa-rk3576-npu (charsiu, built for Windows) |
 | `npu\bin\charsiu.cmd`, `npu\charsiu.ps1` | the `charsiu` command (on the machine Path): `charsiu`, `charsiu run`, `charsiu pull`, `charsiu serve`, `charsiu doctor` | woa-rk3576-npu (`win/`) |
 | `npu\charsiu_serve.exe`, `npu\charsiu_check.exe`, `npu\zoo.txt`, `npu\config.ini` | what `charsiu serve` and `charsiu pull` use; Charsiu Desktop runs `charsiu serve` | woa-rk3576-npu |
 | `npu\rknpu-perfcounters.ps1` | registers the NPU counters by hand (the installer does it on its own) | woa-rk3576-npu |
-| `setup\` | the installer's scripts, kept for the first boot, the counter task and uninstalling | woa-rk3576 |
-| `setup\rk3576-browser-gpu.ps1` | takes out the browser switch an earlier bundle added ([BROWSER-GPU.md](BROWSER-GPU.md)) | woa-rk3576 |
+| `setup\` | the installer's scripts, kept for the first boot, the counter task and uninstalling | woa-rockchip |
+| `setup\rk3576-browser-gpu.ps1` | takes out the browser switch an earlier bundle added ([BROWSER-GPU.md](BROWSER-GPU.md)) | woa-rockchip |
 | `VERSION.txt` | the bundle version and the commits it was built from | CI |
 
-CI builds it on every push of woa-rk3576 as the artifact `rk3576-tools-arm64`:
+CI builds it on every push of woa-rockchip as the artifact `rk3576-tools-arm64`:
 rk-monitor from this repository, rknputest and charsiu (as its
 `win/mkpkg.sh` packages it, without the installer) from woa-rk3576-npu at
 the commit `NPU_REF` in `.github/workflows/ci.yml` names.

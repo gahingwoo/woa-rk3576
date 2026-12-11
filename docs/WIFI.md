@@ -136,7 +136,7 @@ Board test (serial console, 1500000 8N1):
 
 ### W2: Windows enumerates the card
 
-woa-rk3576 branch `tspi3m-wifi`. `dwcmshc` now binds `ACPI\RKCPFE2D` as well
+woa-rockchip branch `tspi3m-wifi`. `dwcmshc` now binds `ACPI\RKCPFE2D` as well
 and, on that controller only (recognised by its address 0x2a320000):
 
 - takes the card clock from CLKSEL_CON104 instead of the SD slot's CON105;

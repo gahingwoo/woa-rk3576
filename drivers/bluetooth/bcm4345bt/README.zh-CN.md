@@ -78,7 +78,7 @@ ACPI\RKCP4345          bcm4345bt.sys  (this driver, class System)
 ## 安装
 
 1. 固件要带 `\_SB.BTH0`（edk2-rk3576 0.5.0 或更新），并已装好 rk3xgpio。替换已经在运行的驱动，见
-   [docs/drivers.zh-CN.md](https://github.com/gahingwoo/woa-rk3576/blob/main/docs/drivers.zh-CN.md)。
+   [docs/drivers.zh-CN.md](https://github.com/gahingwoo/woa-rockchip/blob/main/docs/drivers.zh-CN.md)。
 2. 以管理员身份运行 `powershell -ExecutionPolicy Bypass -File install-firmware.ps1`。
 3. 信任驱动包里的 `signer.cer`（Root 和 TrustedPublisher，和其他驱动一样，见 [INSTALL](../../../docs/INSTALL.zh-CN.md)）。
    签名好的驱动包是 WinPE workflow 的 `bcm4345bt-signed-arm64` 构建产物。

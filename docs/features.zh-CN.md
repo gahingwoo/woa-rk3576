@@ -20,7 +20,7 @@
 
 没有 GPU 驱动时，系统自带的 BasicDisplay 显示固件准备好的帧缓冲：只有一个分辨率，没有热插拔，由 CPU 绘制。
 
-装了 [wddm-mali-g52](https://github.com/gahingwoo/wddm-mali-g52)（TaishanPi 3M、ROCK 4D）后，桌面由 Mali-G52 绘制，DSI 屏可以转成横屏，有亮度滑块，HDMI 支持热插拔和 HDMI 音频（DSI 屏只有 TaishanPi 3M 有）。具体设置见那个仓库。
+装了 [wddm-mali](https://github.com/gahingwoo/wddm-mali)（TaishanPi 3M、ROCK 4D）后，桌面由 Mali-G52 绘制，DSI 屏可以转成横屏，有亮度滑块，HDMI 支持热插拔和 HDMI 音频（DSI 屏只有 TaishanPi 3M 有）。具体设置见那个仓库。
 
 ## 触摸（TaishanPi 3M）
 
@@ -29,7 +29,7 @@
 ## 音频（TaishanPi 3M、ROCK 4D）
 
 - 耳机孔和耳机麦克风：rk3xi2sbus、es8323 和 csaudiork3x 1.0.0.135 或更新版本。保留已装好的 pl330dma。
-- HDMI 音频：同一套驱动，并由 wddm-mali-g52 驱动 HDMI（它的 `HdmiHpd` 设为 3）。
+- HDMI 音频：同一套驱动，并由 wddm-mali 驱动 HDMI（它的 `HdmiHpd` 设为 3）。
 - ROCK 4D：耳机、麦克风和 HDMI 音频用同一套驱动都能用。它的耳机孔没有检测开关，通过 rk3xsaradc 检测还没试过（见下文）。
 - CM5-IO 上固件声明了 HDMI 音频，没试过。
 

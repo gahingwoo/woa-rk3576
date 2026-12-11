@@ -1,6 +1,6 @@
 # Wi-Fi driver for the JLCLab (LCKFB) TaishanPi 3M (BCM43456 over SDIO): design
 
-Status, 2026-11-26: W1 to W3 are on woa-rk3576 `main` and passed on the
+Status, 2026-11-26: W1 to W3 are on woa-rockchip `main` and passed on the
 TaishanPi 3M (BCM43456 rev 9, firmware 7.45.96.2 running, CLM loaded, no
 SDIO errors). W4, the Wi-Fi adapter for Windows (WiFiCx 1.0, Stage 3), is
 on branch `bcmwlsdio-wificx`: tested on the host against a simulated chip

@@ -7,7 +7,7 @@ Rockchip's naming), plus a test program that parses streams, builds the
 decoder's register file and checks the output against reference MD5s.
 Applications do not see this driver directly. The decoder Edge will use is
 planned as a VIDEO_DECODE node inside the display driver
-([wddm-mali-g52](https://github.com/gahingwoo/wddm-mali-g52)); the register
+([wddm-mali](https://github.com/gahingwoo/wddm-mali)); the register
 builder in [lib](lib) is plain C (no KMDF, WDM or C library calls, no
 allocation, no floating point) so it can move there unchanged.
 
@@ -33,7 +33,7 @@ History: `git log -- drivers/video/vdpu383 tools/vdpu383test`.
 | [lib/vdpu383_hevc.c](lib/vdpu383_hevc.c), [lib/v383_dxva_hevc.h](lib/v383_dxva_hevc.h) | HEVC Main, from MPP, checked against mainline rkvdec-vdpu383-hevc.c; rebuilds the SPS reference picture sets, which DXVA does not carry |
 | [lib/vdpu383_vp9.c](lib/vdpu383_vp9.c), [lib/vdpu383_vp9_probs.c](lib/vdpu383_vp9_probs.c), [lib/v383_dxva_vp9.h](lib/v383_dxva_vp9.h) | VP9 profile 0 and 2: registers from MPP hal_vp9d_vdpu383.c (MIT), packers written fresh to MPP's layout (byte equal output), default probabilities from mainline v4l2-vp9.c (GPL-2.0). Keeps frame contexts, segment maps and motion vectors between frames (V383_Vp9State) |
 | [lib/vdpu383_av1.c](lib/vdpu383_av1.c), [lib/vdpu383_av1_cdf.c](lib/vdpu383_av1_cdf.c), [lib/v383_dxva_av1.h](lib/v383_dxva_av1.h) | AV1 Main 8/10 bit: DXVA_PicParams_AV1 to registers and the 672-byte global record, from MPP (MIT); keeps reference slot state per surface (V383_Av1State) and can wrap DXVA tile data in OBUs |
-| [driver.c](driver.c), [warmup.c](warmup.c), [vdpu383_ioctl.h](vdpu383_ioctl.h), [vdpu383_check.h](vdpu383_check.h) | the KMDF driver, its interface `\\.\VDPU383`, and what a session may do (shared with wddm-mali-g52) |
+| [driver.c](driver.c), [warmup.c](warmup.c), [vdpu383_ioctl.h](vdpu383_ioctl.h), [vdpu383_check.h](vdpu383_check.h) | the KMDF driver, its interface `\\.\VDPU383`, and what a session may do (shared with wddm-mali) |
 | [../../../tools/vdpu383test](../../../tools/vdpu383test) | test program, parsers, conformance lists and scripts |
 | [../../../tools/vdpu383-capture](../../../tools/vdpu383-capture) | Linux reference capture and register diff |
 
@@ -89,9 +89,9 @@ stops Windows):
 
 ## Sessions (interface 4)
 
-A session is a file object opened from kernel mode: wddm-mali-g52's
+A session is a file object opened from kernel mode: wddm-mali's
 maliwddm opens one for each D3D device whose process decodes, and makes
-that process's calls in it (wddm-mali-g52 docs/CHROMIUM-VIDEO.md, C2). A
+that process's calls in it (wddm-mali docs/CHROMIUM-VIDEO.md, C2). A
 session ([vdpu383_check.h](vdpu383_check.h)):
 
 - may get information, allocate, free, import and run; nothing else (no
@@ -105,14 +105,14 @@ session ([vdpu383_check.h](vdpu383_check.h)):
 - needs `Iommu` 1; is told no physical addresses or register contents.
 
 At most 64 sessions. `vdpu383test info` prints a `sessions` line; any user
-gets the same counters with wddm-mali-g52's `vdectest kmd`.
+gets the same counters with wddm-mali's `vdectest kmd`.
 `vdpu383test --null sessiontest` runs these rules on the null device (CI).
 
 ## Zero copy (interface 3)
 
 `IOCTL_VDPU383_IMPORT` maps the pages of a maliwddm allocation (a D3D11
 decoder output texture) at decoder IO addresses, so the decoder writes the
-picture into the texture and the UMD copies nothing (wddm-mali-g52
+picture into the texture and the UMD copies nothing (wddm-mali
 docs/VIDEO-DECODE.md, section 8). The caller passes a token from maliwddm's
 escape; vdpu383.sys gets the pages from maliwddm kernel to kernel
 (`\Callback\MaliwddmVdecExport`, `vdpu383_import.h`), which checks the token

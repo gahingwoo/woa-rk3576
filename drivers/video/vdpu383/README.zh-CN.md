@@ -4,7 +4,7 @@
 
 RK3576 H.264/HEVC/VP9/AV1 解码器（RKVDEC，Rockchip 的叫法是 VDPU383）的 KMDF 驱动，外加一个测试程序：
 它解析码流、生成解码器的寄存器文件，并把输出和参考 MD5 对比。应用程序不会直接用到这个驱动。Edge 将来要用的解码器
-计划作为显示驱动（[wddm-mali-g52](https://github.com/gahingwoo/wddm-mali-g52)）里的 VIDEO_DECODE 节点；
+计划作为显示驱动（[wddm-mali](https://github.com/gahingwoo/wddm-mali)）里的 VIDEO_DECODE 节点；
 [lib](lib) 里的寄存器生成代码是纯 C（不调用 KMDF、WDM 或 C 库，不分配内存，不用浮点），可以原样搬过去。
 
 只有在固件设置里打开 *Video Decoder (VDPU383)*（edk2-rk3576 从 0.5.0 起默认打开，见[硬件功能](../../../docs/features.zh-CN.md#视频解码器)）后，
@@ -62,12 +62,12 @@ RK3576 H.264/HEVC/VP9/AV1 解码器（RKVDEC，Rockchip 的叫法是 VDPU383）�
 但不检查解码器是否停留在缓冲区内。用户态句柄共用一个 IOMMU 页目录，所以一个进程能碰到另一个进程的缓冲区；
 `Iommu` 为 0 时它能访问任意内存。
 
-会话（接口版本 4，[vdpu383_check.h](vdpu383_check.h)）：从内核态打开的文件对象。wddm-mali-g52 的 maliwddm
-为每个要解码的 D3D 设备开一个，在里面替那个进程发调用（wddm-mali-g52 docs/CHROMIUM-VIDEO.md，C2）。会话只能
+会话（接口版本 4，[vdpu383_check.h](vdpu383_check.h)）：从内核态打开的文件对象。wddm-mali 的 maliwddm
+为每个要解码的 D3D 设备开一个，在里面替那个进程发调用（wddm-mali docs/CHROMIUM-VIDEO.md，C2）。会话只能
 取信息、分配、释放、导入和解码；每次解码的每个地址寄存器都按它自己的缓冲区和导入检查（不含 SRAM，不看标志）；
 不读回寄存器，最多等 2 秒，只能导入发给自己进程的令牌；解码时用它自己的 IOMMU 页目录，里面只有它的缓冲区，
 所以解码器碰不到别的会话或用户句柄的内存；需要 `Iommu` 1；拿不到物理地址和寄存器内容。最多 64 个会话。
-`vdpu383test info` 打印 `sessions` 一行，任何用户都可以用 wddm-mali-g52 的 `vdectest kmd` 看同样的计数。
+`vdpu383test info` 打印 `sessions` 一行，任何用户都可以用 wddm-mali 的 `vdectest kmd` 看同样的计数。
 
 驱动还会把痕迹记录写到同一个键下并立即刷盘，卡死或蓝屏后仍能读到（如果是解码器导致 Windows 起不来，启动时关掉固件选项）：
 

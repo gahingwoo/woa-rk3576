@@ -18,7 +18,7 @@ RK3576 VDPU383 在 Windows 下的计划。板子顺序：JLCLab (LCKFB) TaishanP
 3. 解码出的 NV12 留在 Mali 能采样、VOP2 能扫描输出的内存里；单独驱动上的 MFT 每一帧都要经过 CPU。
 4. 解码器的 MMIO、中断和 IOMMU 只有一个所有者：已经管着 VOP2 及其 IOMMU 的那个驱动。
 
-KMDF 驱动 [vdpu383](../../drivers/video/vdpu383) 是调试用的试验台，不是最终产品。它的寄存器构建器（`drivers/video/vdpu383/lib`，纯 C，不分配内存，不用浮点，输入是 DXVA 结构体）会原样搬进 UMD。这和 wddm-mali-g52 的 `docs/D3D11-UMD.md`（U4 视频 DDI，U5 解码节点）一致。
+KMDF 驱动 [vdpu383](../../drivers/video/vdpu383) 是调试用的试验台，不是最终产品。它的寄存器构建器（`drivers/video/vdpu383/lib`，纯 C，不分配内存，不用浮点，输入是 DXVA 结构体）会原样搬进 UMD。这和 wddm-mali 的 `docs/D3D11-UMD.md`（U4 视频 DDI，U5 解码节点）一致。
 
 编解码器顺序：H.264（DXVA 结构体最简单，有 mainline 的 `rkvdec-vdpu383-h264.c`，ITU 一致性测试集带参考 YUV），然后 HEVC（mainline 的 `rkvdec-vdpu383-hevc.c`），然后 VP9 和 AV1（只有 MPP）。
 
@@ -28,9 +28,9 @@ KMDF 驱动 [vdpu383](../../drivers/video/vdpu383) 是调试用的试验台，�
 |---|---|---|---|
 | V1 | 固件给 PD_VDEC 上电并声明 `ACPI\RKCP0383`；Windows 绑定 `vdpu383.sys`；寄存器可读 | edk2-rk3576、`drivers/video/vdpu383` | 板测（TaishanPi 3M） |
 | V2 | `vdpu383test` 解码存好的 H.264，与参考 MD5 一致 | `tools/vdpu383test`、`drivers/video/vdpu383/lib` | 板测：六条一致性码流与 FFmpeg 一致，0 个硬件错误 |
-| V3a | 给 `UmdVideo` 列出的进程提供带 H.264 的 `ID3D11VideoDevice`，在播放器进程里通过 vdpu383 的 `UserAccess` 接口解码 | wddm-mali-g52 `video-decode`、woa-rk3576 `vdpu383-d3d11va` | 分支 |
-| V3b | 打开解码器 IOMMU，通过 maliwddm 解码；取代 V3a | wddm-mali-g52 `c2-decode-via-kmd`、woa-rk3576 `c2-decode-via-kmd` | 仅 CI：每次调用都是发给 maliwddm 的 escape，在 vdpu383.sys 的会话里执行（驱动 README）；零拷贝（导入）2026-11-26 板测通过 |
-| V4 | Edge 上的 YouTube（avc1）和 Movies & TV 硬件播放 1080p | wddm-mali-g52 | 未开始 |
+| V3a | 给 `UmdVideo` 列出的进程提供带 H.264 的 `ID3D11VideoDevice`，在播放器进程里通过 vdpu383 的 `UserAccess` 接口解码 | wddm-mali `video-decode`、woa-rockchip `vdpu383-d3d11va` | 分支 |
+| V3b | 打开解码器 IOMMU，通过 maliwddm 解码；取代 V3a | wddm-mali `c2-decode-via-kmd`、woa-rockchip `c2-decode-via-kmd` | 仅 CI：每次调用都是发给 maliwddm 的 escape，在 vdpu383.sys 的会话里执行（驱动 README）；零拷贝（导入）2026-11-26 板测通过 |
+| V4 | Edge 上的 YouTube（avc1）和 Movies & TV 硬件播放 1080p | wddm-mali | 未开始 |
 
 调试驱动里的其他编解码器（细节和数字见它的 README）：HEVC Main 和 VP9 已用 `vdpu383test` 板测，AV1 仅 CI。解码器从一张表里读 HEVC SPS 的短期参考图像集，而 DXVA 不带这些信息，所以 HEVC 构建器（`lib/vdpu383_hevc.c`，来自 MPP 的 VDPU383 HEVC HAL）从 DXVA 重建这张表并加以检查。
 
@@ -54,7 +54,7 @@ mainline、MPP 和厂商内核说法不一致的值，两种写法都保留了�
 
 ## 板测
 
-V1 和 V2 的步骤（安装、`vdpu383test info`、`BA1_Sony_D.jsv` 及其预期 MD5 114d1cf94a2fcaffda0cf1b49964bf3d、完整码流列表）见[驱动 README](../../drivers/video/vdpu383/README.zh-CN.md)。V3 和 V4 的通过条件：`UmdVideo` 为 2 时 `d3dprobe` 列出 H.264 profile；`edge://gpu` 显示 "Video Decode: Hardware accelerated"；强制 avc1 的 YouTube 播放 1080p 不丢帧；Movies & TV 播放本地 1080p H.264 文件时 CPU 空闲（wddm-mali-g52 `docs/D3D11-UMD.md` 的 U4 和 U5）。
+V1 和 V2 的步骤（安装、`vdpu383test info`、`BA1_Sony_D.jsv` 及其预期 MD5 114d1cf94a2fcaffda0cf1b49964bf3d、完整码流列表）见[驱动 README](../../drivers/video/vdpu383/README.zh-CN.md)。V3 和 V4 的通过条件：`UmdVideo` 为 2 时 `d3dprobe` 列出 H.264 profile；`edge://gpu` 显示 "Video Decode: Hardware accelerated"；强制 avc1 的 YouTube 播放 1080p 不丢帧；Movies & TV 播放本地 1080p H.264 文件时 CPU 空闲（wddm-mali `docs/D3D11-UMD.md` 的 U4 和 U5）。
 
 ## 回退
 

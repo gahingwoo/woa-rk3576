@@ -109,7 +109,7 @@ It goes to `%SystemRoot%\System32\drivers\brcm\BCM4345C5.hcd`; the
 
 1. Firmware with `\_SB.BTH0` (edk2-rk3576 0.5.0 or later), rk3xgpio
    installed. Replacing drivers that are already running:
-   [docs/drivers.md](https://github.com/gahingwoo/woa-rk3576/blob/main/docs/drivers.md).
+   [docs/drivers.md](https://github.com/gahingwoo/woa-rockchip/blob/main/docs/drivers.md).
 2. `powershell -ExecutionPolicy Bypass -File install-firmware.ps1` as
    administrator.
 3. Trust the package's `signer.cer` (Root and TrustedPublisher, as for the

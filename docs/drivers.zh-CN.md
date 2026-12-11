@@ -3,12 +3,12 @@
 [English](drivers.md) | 简体中文
 
 怎样把驱动装进这些板子上已安装的 Windows，以及怎样替换一个正在运行的驱动。本仓库、
-[wddm-mali-g52](https://github.com/gahingwoo/wddm-mali-g52) 和
+[wddm-mali](https://github.com/gahingwoo/wddm-mali) 和
 [woa-rk3576-npu](https://github.com/gahingwoo/woa-rk3576-npu) 的驱动都按这些规则来。
 
 ## 一次装全部
 
-[驱动包](../tools/rk3576-drivers/README.zh-CN.md)（[0.6.3 正式版](https://github.com/gahingwoo/woa-rk3576/releases/tag/0.6.3)里的 `rk3576-drivers-arm64-0.6.3.zip`）里有三块板子的全部驱动，
+[驱动包](../tools/rk3576-drivers/README.zh-CN.md)（[0.6.3 正式版](https://github.com/gahingwoo/woa-rockchip/releases/tag/0.6.3)里的 `rk3576-drivers-arm64-0.6.3.zip`）里有三块板子的全部驱动，
 它的 `install.cmd` 会装好这块板子要的那些。
 
 ## 先校准时钟

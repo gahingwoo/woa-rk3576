@@ -8,11 +8,11 @@ them.
 | Endpoint | Boards | Firmware setting | Windows drivers | State |
 |---|---|---|---|---|
 | Headphone jack and jack microphone (ES8388) | JLCLab (LCKFB) TaishanPi 3M | `PcdAnalogAudioPreset` (TRUE on this board) | rk3xi2sbus, csaudiork3x 1.0.0.135 or later, es8323, pl330dma | board-tested |
-| HDMI output, 48 kHz stereo | TaishanPi 3M | `PcdHdmiAudioPreset` (TRUE) | the same, and wddm-mali-g52 driving HDMI | board-tested |
+| HDMI output, 48 kHz stereo | TaishanPi 3M | `PcdHdmiAudioPreset` (TRUE) | the same, and wddm-mali driving HDMI | board-tested |
 | HDMI output | CM5-IO | `PcdHdmiAudioPreset` (TRUE) | the same | CI only |
 | ES8388: CN3 header (OUT2 on test pads), LIN2/RIN2 differential microphone pads | CM5-IO | edk2-rk3576 0.5.0 | the same, es8323 with optional interrupt | CI only |
 | ES8388: headphone jack, LIN1 microphone | ROCK 4D | edk2-rk3576 0.5.0 | the same | board-tested (jack detect not tried) |
-| HDMI output | ROCK 4D | edk2-rk3576 0.5.0 | the same, and wddm-mali-g52 driving HDMI | board-tested |
+| HDMI output | ROCK 4D | edk2-rk3576 0.5.0 | the same, and wddm-mali driving HDMI | board-tested |
 
 These need edk2-rk3576 firmware 0.5.0 or later. A USB audio device works with Windows' inbox USB Audio Class
 driver.
