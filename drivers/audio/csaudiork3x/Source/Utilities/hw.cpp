@@ -182,7 +182,9 @@ NTSTATUS CCsAudioRk3xHW::rk3x_init() {
     i2s_write32(I2S_TDM_RXCR, 0x00003eff);
     i2s_write32(I2S_CLKDIV, 0x00000707);
 
-    UINT32 clk_trcm = 0 << I2S_CKR_TRCM_SHIFT;
+    // TRCM: with "rockchip,trcm-sync-tx-only" (RK3566 TaishanPi 1M) RX
+    // runs on the TX sclk and lrck, the only clock pins the board muxes.
+    UINT32 clk_trcm = (this->rkTPLG.trcm <= 2 ? this->rkTPLG.trcm : 0) << I2S_CKR_TRCM_SHIFT;
     i2s_update32(I2S_DMACR, I2S_DMACR_TDL_MASK, I2S_DMACR_TDL(16));
     i2s_update32(I2S_DMACR, I2S_DMACR_RDL_MASK, I2S_DMACR_RDL(16));
     i2s_update32(I2S_CKR, I2S_CKR_TRCM_MASK, clk_trcm);
@@ -438,6 +440,15 @@ NTSTATUS CCsAudioRk3xHW::rk3x_play(eDeviceType deviceType) {
             break;
         }
         i2s_update32(I2S_DMACR, I2S_DMACR_TDE_MASK, I2S_DMACR_TDE(1));
+        if (this->rkTPLG.trcm) {
+            // One clock for both directions: start TX and RX together,
+            // once, as Linux rockchip_snd_txrxctrl does.
+            if (!this->inputStream.isActive) {
+                i2s_update32(I2S_XFER, I2S_XFER_TXS_MASK | I2S_XFER_RXS_MASK,
+                    I2S_XFER_TXS_START | I2S_XFER_RXS_START);
+            }
+            break;
+        }
         i2s_update32(I2S_XFER, I2S_XFER_TXS_MASK, I2S_XFER_TXS_START);
         break;
     case eInputDevice:
@@ -446,6 +457,13 @@ NTSTATUS CCsAudioRk3xHW::rk3x_play(eDeviceType deviceType) {
             break;
         }
         i2s_update32(I2S_DMACR, I2S_DMACR_RDE_MASK, I2S_DMACR_RDE(1));
+        if (this->rkTPLG.trcm) {
+            if (!this->outputStream.isActive) {
+                i2s_update32(I2S_XFER, I2S_XFER_TXS_MASK | I2S_XFER_RXS_MASK,
+                    I2S_XFER_TXS_START | I2S_XFER_RXS_START);
+            }
+            break;
+        }
         i2s_update32(I2S_XFER, I2S_XFER_RXS_MASK, I2S_XFER_RXS_START);
         break;
     default:
@@ -503,6 +521,10 @@ NTSTATUS CCsAudioRk3xHW::rk3x_stop(eDeviceType deviceType) {
             break;
         }
         i2s_update32(I2S_DMACR, I2S_DMACR_TDE_MASK, I2S_DMACR_TDE(0));
+        if (this->rkTPLG.trcm) {
+            // The shared clock stops with the last stream (below).
+            break;
+        }
         i2s_update32(I2S_XFER, I2S_XFER_TXS_MASK, I2S_XFER_TXS_STOP);
         break;
     case eInputDevice:
@@ -511,6 +533,9 @@ NTSTATUS CCsAudioRk3xHW::rk3x_stop(eDeviceType deviceType) {
             break;
         }
         i2s_update32(I2S_DMACR, I2S_DMACR_RDE_MASK, I2S_DMACR_RDE(0));
+        if (this->rkTPLG.trcm) {
+            break;
+        }
         i2s_update32(I2S_XFER, I2S_XFER_RXS_MASK, I2S_XFER_RXS_STOP);
         break;
     default:
@@ -544,6 +569,21 @@ NTSTATUS CCsAudioRk3xHW::rk3x_stop(eDeviceType deviceType) {
         break;
     default:
         return STATUS_INVALID_PARAMETER;
+    }
+
+    if (this->rkTPLG.trcm) {
+        struct rk_stream* other = (deviceType == eOutputDevice) ?
+            &this->inputStream : &this->outputStream;
+        if (other->isActive) {
+            // The other direction still runs on the shared clock.
+            i2sStream->dmaThread = NULL;
+            i2sStream->bufferBytes = 0;
+            i2sStream->isActive = FALSE;
+            return STATUS_SUCCESS;
+        }
+        i2s_update32(I2S_XFER, I2S_XFER_TXS_MASK | I2S_XFER_RXS_MASK,
+            I2S_XFER_TXS_STOP | I2S_XFER_RXS_STOP);
+        clr = I2S_CLR_TXC | I2S_CLR_RXC;
     }
 
     i2s_update32(I2S_CLR, clr, clr);

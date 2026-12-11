@@ -296,6 +296,13 @@ PENDPOINT_MINIPAIR  g_RenderSaiJackEndpoints[] =
     &HeadphoneSaiMiniports
 };
 
+// "i2s-speaker": I2S/TDM, 16-bit, to a codec with only a speaker on it.
+static
+PENDPOINT_MINIPAIR  g_RenderSpeakerEndpoints[] =
+{
+    &SpeakerMiniports
+};
+
 #define g_cRenderEndpoints  (SIZEOF_ARRAY(g_RenderEndpoints))
 
 //=============================================================================

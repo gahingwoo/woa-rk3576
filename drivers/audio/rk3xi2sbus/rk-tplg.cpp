@@ -175,6 +175,23 @@ GetRKTplg(
 			else if (CHECK_STR(dsdParameterName, "rockchip,mclk-fs")) {
 				copyDSDParamNum(dsdParameterData, &rkTplg->mclk_fs);
 			}
+			// RK3566/RK3568 I2S/TDM: the device tree's TRCM properties,
+			// as booleans (any nonzero value).  The firmware has already
+			// set the GRF half of it (which mclk leaves the pin).
+			else if (CHECK_STR(dsdParameterName, "rockchip,trcm-sync-tx-only")) {
+				UINT32 on = 0;
+				copyDSDParamNum(dsdParameterData, &on);
+				if (on) {
+					rkTplg->trcm = 1;
+				}
+			}
+			else if (CHECK_STR(dsdParameterName, "rockchip,trcm-sync-rx-only")) {
+				UINT32 on = 0;
+				copyDSDParamNum(dsdParameterData, &on);
+				if (on) {
+					rkTplg->trcm = 2;
+				}
+			}
 		}
 	}
 

@@ -108,6 +108,9 @@ struct rk_diag {
 #define JACK_TPLG "i2s-jack"
 #define HDMI_TPLG "hdmi"
 #define DP_TPLG "dp"
+// I2S/TDM to a codec that drives a speaker only (TaishanPi 1M: RK809 class D).
+// One render endpoint, Speakers; no capture endpoint.
+#define SPEAKER_TPLG "i2s-speaker"
 
 #endif
 

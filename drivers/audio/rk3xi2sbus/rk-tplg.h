@@ -14,6 +14,9 @@ typedef struct _RK_TPLG {
 	UINT32 i2s_rx_route;
 	UINT32 sai;		// "rockchip,sai": nonzero for the RK3576 SAI block
 	UINT32 mclk_fs;		// "rockchip,mclk-fs": mclk / fs set by the firmware
+	UINT32 trcm;		// I2S/TDM only: 0 separate TX and RX clocks, 1 RX
+				// on the TX clocks ("rockchip,trcm-sync-tx-only"),
+				// 2 TX on the RX clocks ("rockchip,trcm-sync-rx-only")
 } RK_TPLG, *PRK_TPLG;
 
 NTSTATUS GetRKTplg(WDFDEVICE FxDevice, RK_TPLG *rkTplg);

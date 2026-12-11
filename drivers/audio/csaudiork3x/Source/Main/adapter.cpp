@@ -461,6 +461,9 @@ InstallAllRenderFilters(
     char *topologyName = _pAdapterCommon->GetTopology(&isJack);
     if (strcmp(topologyName, "hdmi") == 0) {
         ppAeMiniports = g_RenderHDMIEndpoints;
+    } else if (strcmp(topologyName, "i2s-speaker") == 0) {
+        // RK3566 TaishanPi 1M: the RK809's class D speaker output.
+        ppAeMiniports = g_RenderSpeakerEndpoints;
     } else if (isJack && _pAdapterCommon->IsSai()) {
         // RK3576: 24 in 32-bit, as the SAI is run (hdmiwavtable.h).
         ppAeMiniports = g_RenderSaiJackEndpoints;
