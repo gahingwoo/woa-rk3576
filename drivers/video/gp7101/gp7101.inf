@@ -1,0 +1,75 @@
+;
+; gp7101.inf - Guestgood GP7101 I2C-to-PWM backlight (LCKFB 3.1 inch MIPI
+; DSI screen of the JLCLab (LCKFB) TaishanPi 1M)
+;
+; Target: Windows on ARM64. Binds ACPI\RKCP7101, \_SB.I2C1.BKL0 in the
+; TaishanPi 1M firmware's DSDT. Writes the duty over I2C (rk3xi2c) and
+; drives the enable line through rk3xgpio. Brightness is set with
+; tools\gp7101\brightness.ps1 (README.md).
+;
+; PwmInverted = 1: on this screen a larger duty is darker and full duty is
+; off (the mainline and Armbian device trees mark it pwm-inverted; the DSDT
+; does not carry the property). Not overwritten on reinstall.
+;
+; Copyright (c) 2026 Ga Hing Woo <gahing@gahingwoo.com>
+; SPDX-License-Identifier: GPL-2.0-only
+;
+
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = System
+ClassGuid   = {4d36e97d-e325-11ce-bfc1-08002be10318}
+Provider    = %ProviderName%
+DriverVer   = ; set by stampinf during build
+CatalogFile = gp7101.cat
+PnpLockdown = 1
+
+[DestinationDirs]
+DefaultDestDir = 13
+
+[SourceDisksNames]
+1 = %DiskName%,,,""
+
+[SourceDisksFiles]
+gp7101.sys = 1
+
+[Manufacturer]
+%ProviderName% = Standard,NTARM64.10.0...16299
+
+[Standard.NTARM64.10.0...16299]
+%GP7101.DeviceDesc% = GP7101_Inst,ACPI\RKCP7101
+
+[GP7101_Inst.NT]
+CopyFiles = GP7101_CopyFiles
+
+[GP7101_CopyFiles]
+gp7101.sys
+
+[GP7101_Inst.NT.HW]
+AddReg = GP7101_Inst.NT.HW.AddReg
+
+[GP7101_Inst.NT.HW.AddReg]
+; Device Parameters; REG_DWORD, kept if already there
+HKR,,"PwmInverted",0x00010003,1
+
+[GP7101_Inst.NT.Services]
+AddService = gp7101,0x00000002,GP7101_Service
+
+[GP7101_Service]
+DisplayName   = %GP7101.SvcDesc%
+ServiceType   = 1 ; SERVICE_KERNEL_DRIVER
+StartType     = 3 ; SERVICE_DEMAND_START
+ErrorControl  = 1 ; SERVICE_ERROR_NORMAL
+ServiceBinary = %13%\gp7101.sys
+
+[GP7101_Inst.NT.Wdf]
+KmdfService = gp7101, GP7101_wdfsect
+
+[GP7101_wdfsect]
+KmdfLibraryVersion = 1.31
+
+[Strings]
+ProviderName       = "woa-rk3576"
+DiskName           = "GP7101 Backlight Installation Disk"
+GP7101.DeviceDesc  = "Guestgood GP7101 Display Backlight"
+GP7101.SvcDesc     = "Guestgood GP7101 Display Backlight Driver"

@@ -1,0 +1,72 @@
+;
+; ft5x06.inf - FocalTech FT5x06 family touch screen (LCKFB 3.1 inch 480x800
+; MIPI DSI screen of the JLCLab (LCKFB) TaishanPi 1M)
+;
+; Target: Windows on ARM64. Binds ACPI\RKCP5406, \_SB.I2C1.TCH0 in the
+; TaishanPi 1M firmware's DSDT. The driver reads the controller over I2C
+; (rk3xi2c) and takes its interrupt through GpioClx (rk3xgpio); vhf.sys,
+; the in-box Virtual HID Framework, is its lower filter and enumerates the
+; HID touch screen child, which the in-box HID stack drives.
+;
+; Copyright (c) 2026 Ga Hing Woo <gahing@gahingwoo.com>
+; SPDX-License-Identifier: GPL-2.0-only
+;
+
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = HIDClass
+ClassGuid   = {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Provider    = %ProviderName%
+DriverVer   = ; set by stampinf during build
+CatalogFile = ft5x06.cat
+PnpLockdown = 1
+
+[DestinationDirs]
+DefaultDestDir = 13
+
+[SourceDisksNames]
+1 = %DiskName%,,,""
+
+[SourceDisksFiles]
+ft5x06.sys = 1
+
+[Manufacturer]
+%ProviderName% = Standard,NTARM64.10.0...16299
+
+[Standard.NTARM64.10.0...16299]
+%FT5X06.DeviceDesc% = FT5X06_Inst,ACPI\RKCP5406
+
+[FT5X06_Inst.NT]
+CopyFiles = FT5X06_CopyFiles
+
+[FT5X06_CopyFiles]
+ft5x06.sys
+
+[FT5X06_Inst.NT.HW]
+AddReg = FT5X06_Inst.NT.HW.AddReg
+
+[FT5X06_Inst.NT.HW.AddReg]
+; vhf.sys under this driver, as the VHF documentation requires.
+HKR,,"LowerFilters",0x00010000,"vhf"
+
+[FT5X06_Inst.NT.Services]
+AddService = ft5x06,0x00000002,FT5X06_Service
+
+[FT5X06_Service]
+DisplayName   = %FT5X06.SvcDesc%
+ServiceType   = 1 ; SERVICE_KERNEL_DRIVER
+StartType     = 3 ; SERVICE_DEMAND_START
+ErrorControl  = 1 ; SERVICE_ERROR_NORMAL
+ServiceBinary = %13%\ft5x06.sys
+
+[FT5X06_Inst.NT.Wdf]
+KmdfService = ft5x06, FT5X06_wdfsect
+
+[FT5X06_wdfsect]
+KmdfLibraryVersion = 1.31
+
+[Strings]
+ProviderName       = "woa-rk3576"
+DiskName           = "FT5x06 Touch Screen Installation Disk"
+FT5X06.DeviceDesc  = "FocalTech FT5x06 Touch Screen Controller"
+FT5X06.SvcDesc     = "FocalTech FT5x06 Touch Screen Driver"
