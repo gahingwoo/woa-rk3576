@@ -152,7 +152,8 @@ installation from WinPE without erasing it. Other ways:
 
 ### JLCLab (LCKFB) TaishanPi 1M (RK3566)
 
-Not board-tested yet.
+Not board-tested yet. Step by step, with the CPU clock setting, Wi-Fi
+firmware and which image to use: [boards/tspi1m-windows.md](boards/tspi1m-windows.md).
 
 - The eMMC is 16 GB. The script keeps the two firmware partitions and takes
   the rest. Windows 11 24H2 (26100) and later are allowed on this board.
