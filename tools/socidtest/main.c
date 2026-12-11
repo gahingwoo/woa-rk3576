@@ -14,6 +14,12 @@
  *   - RK3566 gets what mainline clk-rk3568.c and the firmware's Emmc.asl
  *     _DSM say, and no table entry can put an RK3576 address on an RK3566
  *     or the other way round.
+ *   - The RK3576 and RK3566 entries are, field for field, the ones the
+ *     tables had before RK3588 was added (git 1f5da3d), at the same index.
+ *   - RK3588 (edk2-rk3588 as the TaishanPi 4M uses it) gets what mainline
+ *     clk-rk3588.c and its Emmc.asl _DSM say for the eMMC; its SD slot,
+ *     its SARADC and its I2S controllers (RKCP3003, rk3xspi's HID on
+ *     RK3576) are refused.
  *
  *   socidtest        exit 0 if every check passes
  *
@@ -28,6 +34,7 @@
 #include "../../drivers/sd/dwcsdhc/rk_emmc_soc.h"
 #include "../../drivers/sd/dwcmshc/rk_mshc_soc.h"
 #include "../../drivers/adc/rk3xsaradc/saradc_soc.h"
+#include "../../drivers/spi/rk3xspi/spi_soc.h"
 
 static int failures;
 static long checks;
@@ -323,7 +330,186 @@ static void TestEmmc(void)
     CHECK(RkEmmcSocFind("RKCP0D40", 0xFE310000ULL) == 0,
           "RKCP0D40 (also quartz64's eMMC HID) at the RK356x base");
     CHECK(RkEmmcSocFind("RKCP6D40", 0x2A330000ULL) == 0, "RKCP6D40 at the RK3576 base");
-    CHECK(RkEmmcSocFind("RKCP0D40", 0xFE2E0000ULL) == 0, "RKCP0D40 at the RK3588 base");
+    CHECK(RkEmmcSocFind("RKCP6D40", 0xFE2E0000ULL) == 0, "RKCP6D40 at the RK3588 base");
+}
+
+/*
+ * RK3588 eMMC: CRU_CLKSEL_CON(77), mux [15:14] over gpll 1188 MHz, cpll
+ * 1500 MHz, xin24m, divider [13:8] (mainline clk-rk3588.c cclk_emmc). The
+ * values edk2-rk3588's Emmc.asl _DSM writes where they are also the
+ * closest setting; elsewhere CPLL comes closer and wins.
+ */
+#define RK3588_CRU_BASE         0xFD7C0000ULL
+#define RK3588_CLKSEL_CON(x)    (RK3588_CRU_BASE + 0x300 + 4 * (x))
+
+static void TestEmmcRk3588(void)
+{
+    const RK_EMMC_SOC *c = EmmcEntry(RkSocRk3588);
+    unsigned int hz;
+
+    CHECK(c != 0, "RK3588 in the eMMC table");
+    if (!c) {
+        return;
+    }
+    CHECK(RkEmmcSocFind("RKCP0D40", 0xFE2E0000ULL) == c, "RK3588 pair (edk2-rk3588 Emmc.asl)");
+    CHECK(RkEmmcSocFind("RKCP0D40", 0x2A330000ULL) == EmmcEntry(RkSocRk3576),
+          "RKCP0D40 at the RK3576 base is still the RK3576");
+    CHECK(c->ClkSelPa == RK3588_CLKSEL_CON(77) && c->ClkSelPa == 0xFD7C0434ULL,
+          "RK3588 CRU_CLKSEL_CON77, the register Emmc.asl writes");
+    CHECK(c->MuxShift == 14 && c->MuxBits == 2 && c->DivShift == 8 && c->DivBits == 6,
+          "RK3588 cclk_emmc fields");
+    CHECK(c->ParentCount == 3 && c->ParentHz[0] == 1188000000u &&
+          c->ParentHz[1] == 1500000000u && c->ParentHz[2] == 24000000u,
+          "RK3588 gpll_cpll_24m_p");
+    CHECK(!c->NoUhs, "RK3588 offers what RK3576 offers (same controller revision)");
+
+    /* Emmc.asl _DSM values */
+    CHECK(RkEmmcClockSelect(c, 200000000) == 0xFF000500, "RK3588 200 MHz = GPLL / 6");
+    CHECK(RkEmmcClockSelect(c, 24000000) == 0xFF008000, "RK3588 24 MHz = xin24m");
+    CHECK(RkEmmcClockSelect(c, 375000) == 0xFF00BF00, "RK3588 375 kHz = xin24m / 64");
+    CHECK(RkEmmcClockSelect(c, 100000) == 0xFF00BF00, "RK3588 below the slowest setting");
+    /* where CPLL is closer than the _DSM's GPLL divider */
+    CHECK(RkEmmcClockSelect(c, 52000000) == 0xFF005C00, "RK3588 52 MHz = CPLL / 29");
+    CHECK(RkEmmcClockSelect(c, 50000000) == 0xFF005D00, "RK3588 50 MHz = CPLL / 30");
+    CHECK(RkEmmcClockSelect(c, 400000) == 0xFF00BB00, "RK3588 400 kHz = xin24m / 60");
+
+    /* never faster than asked, from the slowest setting up */
+    for (hz = 375000; hz <= 400000000u; hz += (hz < 60000000 ? 1000 : 100000)) {
+        unsigned int v = RkEmmcClockSelect(c, hz);
+        unsigned int mux = (v >> 14) & 3;
+        unsigned int div = ((v >> 8) & 0x3F) + 1;
+
+        CHECK((v >> 16) == 0xFF00 && (v & 0xFF) == 0 && mux < 3, "RK3588 %u Hz: 0x%08X", hz, v);
+        if (mux < 3) {
+            CHECK(c->ParentHz[mux] / div <= hz, "RK3588 %u Hz: %u Hz chosen", hz,
+                  c->ParentHz[mux] / div);
+        }
+    }
+}
+
+/*
+ * The RK3576 and RK3566 entries, as the tables had them before RK3588
+ * (git 1f5da3d), at the index they had: dwcsdhc's crash dump copy finds
+ * the running driver's entry by index.
+ */
+static void TestEarlierEntriesUnchanged(void)
+{
+    static const RK_EMMC_SOC emmc[] = {
+        { "RKCP0D40", RkSocRk3576, 0x2A330000ULL, 0x27200464ULL, 14, 2, 8, 6,
+          3, { 1188000000u, 1000000000u, 24000000u }, 2, 64, 0 },
+        { "RKCP6D40", RkSocRk3566, 0xFE310000ULL, 0xFDD20170ULL, 12, 3, 0, 0,
+          6, { 24000000u, 200000000u, 150000000u, 100000000u, 50000000u, 375000u }, 5, 1, 1 },
+    };
+    static const RK_MSHC_SOC mshc[] = {
+        RK_MSHC_RK3576_SDMMC("RKCPFE2C"),
+        RK_MSHC_RK3576_SDIO("RKCPFE2C"),
+        RK_MSHC_RK3576_SDMMC("RKCPFE2D"),
+        RK_MSHC_RK3576_SDIO("RKCPFE2D"),
+        { "RKCP6E2C", RkSocRk3566, 0xFE2B0000ULL, 0, 0xFDD20178ULL, 8, 3, 0, 0,
+          6, { 24000000u, 400000000u, 300000000u, 100000000u, 50000000u, 750000u }, 5, 1,
+          0xFDD20580ULL },
+        { "RKCP6E2D", RkSocRk3566, 0xFE2C0000ULL, 1, 0xFDD20178ULL, 12, 3, 0, 0,
+          6, { 24000000u, 400000000u, 300000000u, 100000000u, 50000000u, 750000u }, 5, 1,
+          0xFDD20588ULL },
+    };
+    static const SARADC_SOC adc[] = {
+        { "RKCP0ADC", RkSocRk3576, 0x2AE00000ULL, SaradcLayoutV2, 12, 8, 0x140 },
+        { "RKCP6ADC", RkSocRk3566, 0xFE720000ULL, SaradcLayoutV1, 10, 8, 0x10 },
+    };
+    unsigned int i, k;
+
+    CHECK(RK_EMMC_SOC_COUNT >= 2 && RK_MSHC_SOC_COUNT >= 6 && SARADC_SOC_COUNT >= 2,
+          "earlier entries still there");
+    for (i = 0; i < 2 && i < RK_EMMC_SOC_COUNT; i++) {
+        const RK_EMMC_SOC *t = &RkEmmcSocTable[i], *g = &emmc[i];
+        int same = strcmp(t->Hid, g->Hid) == 0 && t->Soc == g->Soc &&
+                   t->ControllerBase == g->ControllerBase && t->ClkSelPa == g->ClkSelPa &&
+                   t->MuxShift == g->MuxShift && t->MuxBits == g->MuxBits &&
+                   t->DivShift == g->DivShift && t->DivBits == g->DivBits &&
+                   t->ParentCount == g->ParentCount && t->SlowestMux == g->SlowestMux &&
+                   t->SlowestDiv == g->SlowestDiv && t->NoUhs == g->NoUhs;
+        for (k = 0; k < RK_EMMC_MAX_PARENTS; k++) {
+            same = same && t->ParentHz[k] == g->ParentHz[k];
+        }
+        CHECK(same, "eMMC entry %u (%s) unchanged", i, g->Hid);
+    }
+    for (i = 0; i < 6 && i < RK_MSHC_SOC_COUNT; i++) {
+        const RK_MSHC_SOC *t = &RkMshcSocTable[i], *g = &mshc[i];
+        int same = strcmp(t->Hid, g->Hid) == 0 && t->Soc == g->Soc &&
+                   t->ControllerBase == g->ControllerBase && t->IsSdio == g->IsSdio &&
+                   t->ClkSelPa == g->ClkSelPa &&
+                   t->MuxShift == g->MuxShift && t->MuxBits == g->MuxBits &&
+                   t->DivShift == g->DivShift && t->DivBits == g->DivBits &&
+                   t->ParentCount == g->ParentCount && t->SlowestMux == g->SlowestMux &&
+                   t->SlowestDiv == g->SlowestDiv && t->PhasePa == g->PhasePa;
+        for (k = 0; k < RK_MSHC_MAX_PARENTS; k++) {
+            same = same && t->ParentHz[k] == g->ParentHz[k];
+        }
+        CHECK(same, "MSHC entry %u (%s) unchanged", i, g->Hid);
+    }
+    for (i = 0; i < 2 && i < SARADC_SOC_COUNT; i++) {
+        const SARADC_SOC *t = &SaradcSocTable[i], *g = &adc[i];
+        CHECK(strcmp(t->Hid, g->Hid) == 0 && t->Soc == g->Soc && t->Base == g->Base &&
+              t->Layout == g->Layout && t->Bits == g->Bits && t->Channels == g->Channels &&
+              t->RegsMin == g->RegsMin, "SARADC entry %u (%s) unchanged", i, g->Hid);
+    }
+
+    /* The HID lists the drivers match against, in the same order. */
+    CHECK(sizeof(RkEmmcSocHids) / sizeof(RkEmmcSocHids[0]) == 2 &&
+          strcmp(RkEmmcSocHids[0], "RKCP0D40") == 0 && strcmp(RkEmmcSocHids[1], "RKCP6D40") == 0,
+          "eMMC HIDs");
+    CHECK(RK_MSHC_SOC_HID_COUNT == 4 && strcmp(RkMshcSocHids[0], "RKCPFE2C") == 0 &&
+          strcmp(RkMshcSocHids[1], "RKCPFE2D") == 0 && strcmp(RkMshcSocHids[2], "RKCP6E2C") == 0 &&
+          strcmp(RkMshcSocHids[3], "RKCP6E2D") == 0, "MSHC HIDs");
+    CHECK(SARADC_SOC_HID_COUNT == 2 && strcmp(SaradcSocHids[0], "RKCP0ADC") == 0 &&
+          strcmp(SaradcSocHids[1], "RKCP6ADC") == 0, "SARADC HIDs");
+
+    /* The SD/SDIO role the driver sets before the HID is looked at. */
+    CHECK(RkMshcSocIsSdioBase(0x2A320000ULL) && !RkMshcSocIsSdioBase(0x2A310000ULL) &&
+          RkMshcSocIsSdioBase(0xFE2C0000ULL) && !RkMshcSocIsSdioBase(0xFE2B0000ULL),
+          "IsSdioBase as before");
+}
+
+/*
+ * What edk2-rk3588 publishes on the TaishanPi 4M and these drivers must not
+ * take: the SD slot (worproject's dwcmshc drives it through the SiP
+ * service), the SDIO controller, the SARADC (not in the DSDT; its v2 layout
+ * would need its own entry) and the two I2S controllers it calls RKCP3003.
+ */
+static void TestRk3588Refused(void)
+{
+    unsigned int i;
+
+    CHECK(RkMshcSocFind("RKCPFE2C", 0xFE2C0000ULL) == 0, "RK3588 SD slot refused by dwcmshc");
+    CHECK(RkMshcSocFind("RKCPFE2D", 0xFE2D0000ULL) == 0, "RK3588 SDIO refused by dwcmshc");
+    for (i = 0; i < RK_MSHC_SOC_COUNT; i++) {
+        CHECK(RkMshcSocTable[i].Soc != RkSocRk3588, "no RK3588 MSHC entry");
+    }
+    CHECK(SaradcSocFind("RKCP0ADC", 0xFEC10000ULL) == 0 &&
+          SaradcSocFind("RKCP6ADC", 0xFEC10000ULL) == 0, "RK3588 SARADC base refused");
+    CHECK(SpiSocFind("RKCP3003", 0xFE470000ULL) == 0, "RK3588 I2S0 refused by rk3xspi");
+    CHECK(SpiSocFind("RKCP3003", 0xFE480000ULL) == 0, "RK3588 I2S1 refused by rk3xspi");
+    CHECK(SpiSocFind("RKCP3003", 0xFEB00000ULL) == 0, "RK3588 SPI0 not claimed either");
+}
+
+/* rk3xspi: the five RK3576 SPI controllers of edk2-rk3576 Spi.asl. */
+static void TestSpi(void)
+{
+    static const unsigned long long rk3576[] = {
+        0x2ACF0000ULL, 0x2AD00000ULL, 0x2AD10000ULL, 0x2AD20000ULL, 0x2AD30000ULL
+    };
+    RK_SOC_WCHAR buf[64];
+    unsigned long n;
+    unsigned int i;
+
+    CHECK(SPI_SOC_COUNT == 5, "five SPI entries");
+    for (i = 0; i < 5; i++) {
+        const SPI_SOC *e = SpiSocFind("RKCP3003", rk3576[i]);
+        CHECK(e && e->Soc == RkSocRk3576, "RK3576 SPI%u", i);
+    }
+    CHECK(SpiSocFind("RKCP3003", 0x2A340000ULL) == 0, "RK3576 SFC is not an SPI controller");
+    n = Utf16(buf, 64, "ACPI\\RKCP3003\0*RKCP3003\0\0", 25);
+    CHECK(RkSocMatchHid(buf, n, SpiSocHids, SPI_SOC_HID_COUNT) == 0, "RKCP3003 list");
 }
 
 static void TestMshc(void)
@@ -429,8 +615,20 @@ static void TestNoCrossSoc(void)
             CHECK(InRange(e->ClkSelPa, 0x27200000ULL, 0x1000), "%s CRU", e->Hid);
         } else if (e->Soc == RkSocRk3566) {
             CHECK(InRange(e->ClkSelPa, 0xFDD20000ULL, 0x1000), "%s CRU", e->Hid);
+        } else if (e->Soc == RkSocRk3588) {
+            /* CRU 0xFD7C0000, 0x5C000 long (rk3588-base.dtsi) */
+            CHECK(InRange(e->ClkSelPa, RK3588_CRU_BASE, 0x5C000), "%s CRU", e->Hid);
         } else {
             CHECK(0, "eMMC entry %u: SoC with no CRU range in this test", i);
+        }
+    }
+    /* A HID may name several SoCs, but a (HID, base) pair only one entry. */
+    for (i = 0; i < RK_EMMC_SOC_COUNT; i++) {
+        unsigned int j;
+        for (j = i + 1; j < RK_EMMC_SOC_COUNT; j++) {
+            CHECK(!(RkSocHidEqual(RkEmmcSocTable[i].Hid, RkEmmcSocTable[j].Hid) &&
+                    RkEmmcSocTable[i].ControllerBase == RkEmmcSocTable[j].ControllerBase),
+                  "eMMC entries %u and %u are the same pair", i, j);
         }
     }
     for (i = 0; i < RK_MSHC_SOC_COUNT; i++) {
@@ -462,8 +660,12 @@ int main(void)
 {
     TestHidMatch();
     TestEmmc();
+    TestEmmcRk3588();
+    TestEarlierEntriesUnchanged();
     TestMshc();
     TestSaradc();
+    TestSpi();
+    TestRk3588Refused();
     TestNoCrossSoc();
 
     printf("%ld checks, %d failed\n", checks, failures);

@@ -23,6 +23,21 @@
  *   Mainline clk-rk3568.c (cclk_emmc_p); the same values the firmware's own
  *   Emmc.asl _DSM writes for the BSDs.
  *
+ * RK3588 (edk2-rk3588 Emmc.asl, which the TaishanPi 4M uses: RKCP0D40, the
+ * same HID as the RK3576, sdhci at 0xFE2E0000; the register base is what
+ * tells the two apart)
+ *   CCLK_EMMC = CRU_CLKSEL_CON(77) at 0xFD7C0434 (CRU 0xFD7C0000,
+ *   RK3588_CLKSEL_CON(x) = 0x300 + 4 * x): mux [15:14] over gpll, cpll,
+ *   xin24m (gpll_cpll_24m_p); divider [13:8] + 1 (1..64). Mainline
+ *   clk-rk3588.c. GPLL 1188 MHz (rk3588-base.dtsi assigned-clock-rates),
+ *   CPLL 1500 MHz (edk2-rk3588 Rk3588CruLib.c). The firmware's own Emmc.asl
+ *   _DSM writes this register: 0xFF000500 for 200 MHz (GPLL / 6),
+ *   0xFF008000 for 24 MHz, 0xFF00BF00 for 375 kHz. Linux drives this
+ *   register directly too; only the SD card clock (SCMI_CCLK_SD) is in the
+ *   secure CRU, which is why dwcmshc has no RK3588 entry.
+ *   Same controller revision and quirks as the RK3576 (sdhci-of-dwcmshc.c
+ *   sdhci_dwcmshc_rk3588_pdata), so the same modes are offered.
+ *
  * Copyright (c) 2026 Ga Hing Woo <gahing@gahingwoo.com>
  * SPDX-License-Identifier: GPL-2.0-only
  */
@@ -70,11 +85,21 @@ static const RK_EMMC_SOC RkEmmcSocTable[] = {
         5, 1,
         1
     },
+    {
+        "RKCP0D40", RkSocRk3588, 0xFE2E0000ULL, 0xFD7C0434ULL,
+        14, 2, 8, 6,
+        3, { 1188000000u, 1500000000u, 24000000u },
+        2, 64,
+        0
+    },
 };
 
 #define RK_EMMC_SOC_COUNT   (sizeof(RkEmmcSocTable) / sizeof(RkEmmcSocTable[0]))
 
-/* The HIDs the table knows, in table order, for RkSocMatchHid. */
+/*
+ * The HIDs the table knows, for RkSocMatchHid. RKCP0D40 names the RK3576 and
+ * the RK3588 eMMC; RkEmmcSocFind tells them apart by register base.
+ */
 static const char *const RkEmmcSocHids[] = { "RKCP0D40", "RKCP6D40" };
 
 /* The entry for this HID at this register base, or 0. */

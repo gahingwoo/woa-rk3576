@@ -1920,8 +1920,9 @@ DwcSdhcRkSetClock(
         // clocked faster than asked (RkEmmcClockSelect). RK3576: 52 MHz
         // gives GPLL / 23 = 51.65 MHz, 200 MHz gives CPLL / 5, and 400 kHz
         // gives xin24m / 60. RK3566 has fixed taps: 52 MHz gives cpll_50m,
-        // 400 kHz the 375 kHz one. Nothing reaches a rate this low: the
-        // slowest clock there is.
+        // 400 kHz the 375 kHz one. RK3588: 52 MHz gives CPLL / 29, 200 MHz
+        // GPLL / 6. Nothing reaches a rate this low: the slowest clock
+        // there is.
         //
 
         Value = RkEmmcClockSelect(SdhcExtension->RkEmmc, FrequencyHz);

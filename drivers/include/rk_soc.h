@@ -8,8 +8,11 @@
  * memory on an RK3566). The firmware says which SoC it is through the _HID
  * it gives the device: each SoC's controllers get HIDs of their own where a
  * driver needs to tell them apart (RKCP0D40 is the RK3576 eMMC, RKCP6D40
- * the RK3566 one). Each driver keeps a table of the (HID, register base)
- * pairs it knows, with the SoC and that controller's constants; a device
+ * the RK3566 one). Where a HID was there first, the register base tells the
+ * SoCs apart instead: edk2-rk3588 gives its eMMC RKCP0D40 too, at
+ * 0xFE2E0000, which is DRAM on an RK3576. Each driver keeps a table of the
+ * (HID, register base) pairs it knows, with the SoC and that controller's
+ * constants; a device
  * whose pair is not in the table is refused before anything outside its
  * own window is mapped. Nothing here maps or writes anything.
  *

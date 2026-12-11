@@ -101,8 +101,9 @@ Environment:
 // The card clock comes from the CRU, programmed directly: which register,
 // its fields and its parents depend on the SoC, and live in rk_emmc_soc.h
 // (RK3576: CRU_CLKSEL_CON(89) at 0x27200464; RK3566: CRU_CLKSEL_CON(28) at
-// 0xFDD20170). RK3588 asks EL3 for it through a Rockchip SiP call, and the
-// BL31 the RK3576 boards ship does not implement that service.
+// 0xFDD20170; RK3588: CRU_CLKSEL_CON(77) at 0xFD7C0434). worproject's driver
+// asked EL3 for it through a Rockchip SiP call, which only edk2-rk3588's
+// BL31 implements; the register is the one its own Emmc.asl _DSM writes.
 //
 // RK3576: the mux parents are the full PLL outputs: 0 = GPLL, 1 = CPLL,
 // 2 = xin24m (RK3576 TRM clk_gpll_mux / clk_cpll_mux / xin_osc0_func;
