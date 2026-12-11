@@ -240,7 +240,7 @@ jobs:
           assert 'Standard,NTARM64.10.0...22000' in inf and '16299' not in inf
           assert '"LowerFilters",0x00010000,"bwlsdflt"' in inf
           ids = [l.split(',')[-1].strip() for l in inf.splitlines() if l.startswith('%BCMWL.') and 'BCMWL_Inst,' in l]
-          assert len(ids) == 4 and all(i.endswith('&FN_1') for i in ids), ids
+          assert len(ids) == 5 and all(i.endswith('&FN_1') for i in ids), ids
           m_wifi = [d for d in m['drivers'] if d['dir'] == 'bcmwlwifi'][0]
           assert m_wifi['builds'] == [22000, 26099] and m_wifi['infs'] == ['bcmwlwifi.inf'], m_wifi
           sums = open('SHA256SUMS.txt').read()
