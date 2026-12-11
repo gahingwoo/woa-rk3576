@@ -24,16 +24,26 @@ rem   4. dism /apply-image (compact), dism /add-driver with the drivers on
 rem      this stick, bcdboot, testsigning on in the new BCD, and BypassNRO
 rem      so OOBE does not insist on a network.
 rem
+rem TaishanPi 1M (RK3566, told by its eMMC HID RKCP6D40): an eMMC of 14 GB or
+rem more, the 1M firmware layout (partition 1 at sector 64, 20416 sectors;
+rem partition 2 at sector 20480, 10240 sectors, which holds the UEFI
+rem variables; both kept), Windows 11 24H2 and later allowed (Cortex-A55 is
+rem ARMv8.2), the RK3566 driver set, the USB 2.0 Type-A driver
+rem (woa-drivers-24h2\rkcp0d20-ehci on 26100 and later, otherwise worproject's
+rem usbehci_nointerlocked if the user put it in woa-drivers-3rdparty; see
+rem ehci-3rdparty.ps1), and a fixed 2 GB page file. Other boards: unchanged.
+rem
 rem Usage: from the WinPE command prompt, run this file from the stick.
 rem
-rem "deploy-windows.cmd /sizecheck <bytes>" only runs the size decision of
-rem step 1 on that byte count, prints GB=<n> and exits 0 when it would be
-rem taken, 1 when not. CI runs it (tools/woa-deploy/tests/size-check.ps1).
+rem "deploy-windows.cmd /sizecheck <bytes> [<min GB>]" only runs the size
+rem decision of step 1 on that byte count, prints GB=<n> and exits 0 when it
+rem would be taken, 1 when not. CI runs it (tools/woa-deploy/tests/size-check.ps1).
 rem ---------------------------------------------------------------------------
 setlocal enabledelayedexpansion
 
 if /i "%~1"=="/sizecheck" (
   set "SIZE=%~2"
+  set "MINGB=%~3"
   call :sizegb
   set RC=!errorlevel!
   echo GB=!GB!
@@ -41,6 +51,7 @@ if /i "%~1"=="/sizecheck" (
 )
 
 set HERE=%~dp0
+set STICK=%~d0
 set DRIVERS=%~d0\woa-drivers
 set LOG=%~d0\woa-deploy\deploy.log
 echo woa-rk3576 deploy, %DATE% %TIME% > "%LOG%"
@@ -54,6 +65,15 @@ for %%L in (S W) do (
 if not exist "%DRIVERS%\dwcsdhc\dwcsdhc.inf" (
   echo No driver packages at %DRIVERS%. This stick was not built with them.
   goto :fail
+)
+set SOC=RK3576
+reg query HKLM\SYSTEM\CurrentControlSet\Enum\ACPI\RKCP6D40 >nul 2>&1 && set SOC=RK3566
+echo soc=%SOC% >> "%LOG%"
+if "%SOC%"=="RK3566" (
+  set MINGB=14
+  set FIRSTDEL=3
+) else (
+  set FIRSTDEL=2
 )
 
 rem --- 1. the eMMC ----------------------------------------------------------
@@ -83,12 +103,14 @@ for /f "tokens=1,2 delims==" %%a in ('wmic partition where "DiskIndex=%DISK% and
     if /i "%%a"=="Size" set P0SIZE=%%c
   )
 )
+if "%SOC%"=="RK3566" goto :fw3566
 if not "%P0OFF%"=="32768" goto :badfw
 if not "%P0SIZE%"=="67076096" goto :badfw
 
 echo.
 echo eMMC: disk %DISK%, about %GB% GB. Firmware partition found at sector 64,
 echo 64 MiB. It will be kept.
+:fwok
 echo disk=%DISK% size=%SIZE% p0=%P0OFF%/%P0SIZE% >> "%LOG%"
 
 rem --- 2. the Windows image --------------------------------------------------
@@ -144,7 +166,7 @@ if %BNUM% LSS 10000 (
   type "%TEMP%\img.txt"
   goto :fail
 )
-if %BNUM% GTR 25999 (
+if not "%SOC%"=="RK3566" if %BNUM% GTR 25999 (
   echo This image is build %BNUM%. RK3576 is ARMv8.0: Windows 11 24H2
   echo ^(26100^) and later cannot run on it. Use 23H2 ^(22631^) or Windows 10.
   goto :fail
@@ -154,11 +176,19 @@ type "%TEMP%\img.txt" >> "%LOG%"
 
 rem --- 3. confirm, then partition --------------------------------------------
 echo.
+if "%SOC%"=="RK3566" (
+  echo ======================================================================
+  echo  About to DELETE every partition on disk %DISK% after the two firmware
+  echo  ones, and install Windows into that space. Everything in them is lost.
+  echo  The firmware partitions ^(sector 64 to 30719^) are not touched.
+  echo ======================================================================
+) else (
 echo ======================================================================
 echo  About to DELETE every partition on disk %DISK% after the firmware one,
 echo  and install Windows into that space. Everything in them is lost.
 echo  The firmware partition ^(sector 64, 64 MiB^) is not touched.
 echo ======================================================================
+)
 set /p OK=Type ERASE to continue, anything else to stop:
 if not "%OK%"=="ERASE" (
   echo Stopped. Nothing was changed.
@@ -174,7 +204,7 @@ type "%TEMP%\parts.txt" >> "%LOG%"
 
 rem Count the partitions ("Partition ###" is the header), then delete from
 rem the highest number down to 2: removing the last one never renumbers the
-rem ones before it. Partition 1 stays.
+rem ones before it. Partition 1 stays (and 2 on RK3566).
 set NPART=0
 for /f "tokens=2" %%p in ('type "%TEMP%\parts.txt" ^| find "Partition "') do (
   if not "%%p"=="###" set /a NPART+=1
@@ -185,7 +215,7 @@ if %NPART% LSS 1 (
   goto :faillog
 )
 > "%TEMP%\dp.txt" echo select disk %DISK%
-for /l %%i in (%NPART%,-1,2) do (
+for /l %%i in (%NPART%,-1,%FIRSTDEL%) do (
   >> "%TEMP%\dp.txt" echo select partition %%i
   >> "%TEMP%\dp.txt" echo delete partition override
 )
@@ -217,8 +247,13 @@ echo.
 echo Applying the image. This takes a while on eMMC.
 dism /English /Apply-Image /ImageFile:"%WIM%" /Index:%IDX% /ApplyDir:W:\ /Compact >> "%LOG%" 2>&1 || goto :faillog
 
+if "%SOC%"=="RK3566" goto :drv3566
 echo Adding the RK3576 drivers.
 dism /English /Image:W:\ /Add-Driver /Driver:"%DRIVERS%" /Recurse /ForceUnsigned >> "%LOG%" 2>&1 || goto :faillog
+goto :drvdone
+:drv3566
+call :drivers3566 || goto :faillog
+:drvdone
 
 echo Writing the boot files.
 bcdboot W:\Windows /s S: /f UEFI >> "%LOG%" 2>&1 || goto :faillog
@@ -254,6 +289,9 @@ reg add HKLM\WOASYS\ControlSet00!CS!\Control\Power /v HibernateEnabled /t REG_DW
 reg add HKLM\WOASYS\ControlSet00!CS!\Control\Power /v HibernateEnabledDefault /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1
 reg add "HKLM\WOASYS\ControlSet00!CS!\Control\Session Manager\Power" /v HiberbootEnabled /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1
 reg add "HKLM\WOASYS\ControlSet00!CS!\Control\Session Manager" /v PowerSimulateHiberBugcheck /t REG_DWORD /d 0x40 /f >> "%LOG%" 2>&1
+rem RK3566: 2 GB of RAM on a 16 GB eMMC. A fixed 2 GB page file, so Windows
+rem does not grow one to fill the disk.
+if "%SOC%"=="RK3566" reg add "HKLM\WOASYS\ControlSet00!CS!\Control\Session Manager\Memory Management" /v PagingFiles /t REG_MULTI_SZ /d "C:\pagefile.sys 2048 2048" /f >> "%LOG%" 2>&1
 reg unload HKLM\WOASYS >> "%LOG%" 2>&1
 
 echo Letting OOBE finish without a network.
@@ -268,7 +306,7 @@ echo menu should offer "Windows Boot Manager"; if it does not, pick the eMMC.
 goto :end
 
 :badsize
-echo Disk %DISK% is %SIZE% bytes. Windows needs an eMMC of at least 28 GB.
+echo Disk %DISK% is %SIZE% bytes. Windows needs an eMMC of at least %MINGB% GB.
 goto :fail
 :badfw
 echo Disk %DISK% partition 1 starts at %P0OFF% and is %P0SIZE% bytes long.
@@ -276,13 +314,15 @@ echo The firmware region should start at 32768 and be 67076096 bytes. This is
 echo not the layout this script expects, so it will not touch the disk.
 goto :fail
 :sizegb
-rem In: SIZE, a byte count as wmic gives it. Out: GB, the whole GB (1e9
-rem bytes) in it, and exit 0 when it is 28 GB or more. set /a is 32-bit and
+rem In: SIZE, a byte count as wmic gives it, and MINGB (28 when not set).
+rem Out: GB, the whole GB (1e9 bytes) in it, and exit 0 when it is MINGB GB
+rem or more. set /a is 32-bit and
 rem a byte count from 100 GB up has 12 digits, so GB is the digits before
 rem the last nine, never the bytes. No upper bound: the CM5 and the
 rem TaishanPi 3M come with 32, 64 or 128 GB, and the SD\ PNP id and the
 rem firmware partition are what make the disk the eMMC.
 set GB=
+if not defined MINGB set MINGB=28
 if "!SIZE!"=="" exit /b 1
 set NONDIG=!SIZE!
 for %%d in (0 1 2 3 4 5 6 7 8 9) do if defined NONDIG set NONDIG=!NONDIG:%%d=!
@@ -292,12 +332,82 @@ rem Under 1 GB (fewer than 10 digits), or 1e16 bytes and up (nonsense).
 if "!SIZE:~9,1!"=="" exit /b 1
 if not "!SIZE:~16,1!"=="" exit /b 1
 set /a GB=!SIZE:~0,-9!
-if !GB! LSS 28 exit /b 1
+if !GB! LSS !MINGB! exit /b 1
+exit /b 0
+
+:fw3566
+rem The TaishanPi 1M firmware image's GPT: loader at sector 64 (20416
+rem sectors), uboot at 20480 (10240 sectors, the UEFI variables in it).
+set P1OFF=
+set P1SIZE=
+for /f "tokens=1,2 delims==" %%a in ('wmic partition where "DiskIndex=%DISK% and Index=1" get StartingOffset^,Size /value ^| find "="') do (
+  for %%c in (%%b) do (
+    if /i "%%a"=="StartingOffset" set P1OFF=%%c
+    if /i "%%a"=="Size" set P1SIZE=%%c
+  )
+)
+if not "%P0OFF%"=="32768" goto :badfw
+if not "%P0SIZE%"=="10452992" goto :badfw
+if not "%P1OFF%"=="10485760" goto :badfw
+if not "%P1SIZE%"=="5242880" goto :badfw
+echo.
+echo eMMC: disk %DISK%, about %GB% GB, RK3566. Firmware partitions found at
+echo sectors 64 and 20480. They will be kept.
+echo p1=%P1OFF%/%P1SIZE% >> "%LOG%"
+goto :fwok
+
+:drivers3566
+echo Adding the RK3566 drivers.
+for %%n in (dwcsdhc dwcmshc rk3xgpio rk3xi2c rkled rk3xsaradc rk3576-null) do (
+  if exist "%DRIVERS%\%%n\" (
+    dism /English /Image:W:\ /Add-Driver /Driver:"%DRIVERS%\%%n" /Recurse /ForceUnsigned >> "%LOG%" 2>&1 || exit /b 1
+  ) else (
+    echo   %%n is not on this stick, skipped.
+  )
+)
+rem The USB 2.0 Type-A port (EHCI, ACPI\RKCP0D20). From 26100 the inbox
+rem usbehci takes NoInterlockedOpOnCommonBuffers and our INF-only package
+rem sets it. Before that it needs worproject's patched usbehci, which we do
+rem not ship: only if the user put it on the stick, and only if they agree.
+if %BNUM% GEQ 26100 (
+  if exist "%STICK%\woa-drivers-24h2\rkcp0d20-ehci\rkcp0d20-ehci.inf" (
+    echo Adding rkcp0d20-ehci ^(USB 2.0 Type-A port^).
+    dism /English /Image:W:\ /Add-Driver /Driver:"%STICK%\woa-drivers-24h2\rkcp0d20-ehci" /Recurse /ForceUnsigned >> "%LOG%" 2>&1 || exit /b 1
+  ) else (
+    echo No woa-drivers-24h2\rkcp0d20-ehci on this stick: the USB 2.0 Type-A
+    echo port will have no driver.
+  )
+  exit /b 0
+)
+set EHCI=%STICK%\woa-drivers-3rdparty\usbehci_nointerlocked
+if not exist "%EHCI%\usbehci_nointerlocked.inf" (
+  echo No woa-drivers-3rdparty\usbehci_nointerlocked on this stick: the USB 2.0
+  echo Type-A port will have no driver. See ehci-3rdparty.ps1.
+  exit /b 0
+)
+echo.
+echo Found %EHCI%.
+echo It is worproject's patched Microsoft usbehci, a third-party driver that
+echo woa-rk3576 does not ship. Without it the USB 2.0 Type-A port has no driver
+echo on this Windows build; with the inbox one it crashes Windows.
+set YN=
+set /p YN=Add it to the installed Windows? [Y/n]
+if /i "%YN%"=="n" (
+  echo Skipped.
+  exit /b 0
+)
+echo ehci=%EHCI% >> "%LOG%"
+dism /English /Image:W:\ /Add-Driver /Driver:"%EHCI%" /ForceUnsigned >> "%LOG%" 2>&1 || exit /b 1
 exit /b 0
 
 :faillog
 echo Something failed. Full log follows; it is also in %LOG%.
 type "%LOG%"
+if "%SOC%"=="RK3566" (
+  echo If diskpart found no free space: the eMMC's GPT may still end at
+  echo 16 MiB, where the firmware image left it. From Linux, sgdisk -e on the
+  echo eMMC moves it to the end of the disk ^(the firmware is not touched^).
+)
 :fail
 echo.
 echo Nothing was installed.

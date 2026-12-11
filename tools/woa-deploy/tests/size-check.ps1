@@ -1,5 +1,5 @@
 # The eMMC size decision of deploy-windows.cmd, run by cmd.exe on made-up
-# byte counts: "deploy-windows.cmd /sizecheck <bytes>" prints GB=<n> and
+# byte counts: "deploy-windows.cmd /sizecheck <bytes> [<min GB>]" prints GB=<n> and
 # exits 0 when the size would be taken. CI runs this on a Windows runner
 # (.github/workflows/ci.yml, deploy-size). Windows PowerShell 5.1 or 7.
 $ErrorActionPreference = 'Stop'
@@ -20,11 +20,16 @@ $cases = @(
     @('99999999999999999', $false, $null), # 17 digits
     @('0031272730624',  $false, $null),
     @('31272730624x',   $false, $null),
-    @('',               $false, $null)
+    @('',               $false, $null),
+    # TaishanPi 1M (RK3566): deploy-windows.cmd passes a 14 GB minimum
+    @('15634268160',    $true,  15, 14),   # its 16 GB part
+    @('14000000000',    $true,  14, 14),
+    @('13999999999',    $false, 13, 14)
 )
 $fail = 0
 foreach ($c in $cases) {
-    $out = & cmd.exe /d /c "`"$script`" /sizecheck $($c[0])" 2>&1
+    $min = if ($c.Count -gt 3) { " $($c[3])" } else { '' }
+    $out = & cmd.exe /d /c "`"$script`" /sizecheck $($c[0])$min" 2>&1
     $rc = $LASTEXITCODE
     $gb = ($out | Where-Object { $_ -match '^GB=' } | Select-Object -First 1) -replace '^GB=', ''
     $okRc = ($rc -eq 0) -eq $c[1]

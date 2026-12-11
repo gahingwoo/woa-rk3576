@@ -11,6 +11,9 @@ rem
 rem It then reads the installed system's registry and prints the start type of
 rem the two drivers the boot path needs: dwcsdhc (ours, the eMMC controller)
 rem and sdstor (inbox, the disk on it). Both must be 0, boot start.
+rem
+rem On the TaishanPi 1M (RK3566, eMMC HID RKCP6D40) only the RK3566 driver
+rem set is added, the same list deploy-windows.cmd uses.
 rem ---------------------------------------------------------------------------
 setlocal enabledelayedexpansion
 
@@ -34,7 +37,17 @@ echo Installed Windows: %WIN%
 echo win=%WIN% >> "%LOG%"
 
 echo Adding the drivers.
+reg query HKLM\SYSTEM\CurrentControlSet\Enum\ACPI\RKCP6D40 >nul 2>&1 && goto :drv3566
 dism /English /Image:%WIN%\ /Add-Driver /Driver:"%DRIVERS%" /Recurse /ForceUnsigned >> "%LOG%" 2>&1 || goto :faillog
+goto :drvdone
+:drv3566
+echo RK3566 >> "%LOG%"
+for %%n in (dwcsdhc dwcmshc rk3xgpio rk3xi2c rkled rk3xsaradc rk3576-null) do (
+  if exist "%DRIVERS%\%%n\" (
+    dism /English /Image:%WIN%\ /Add-Driver /Driver:"%DRIVERS%\%%n" /Recurse /ForceUnsigned >> "%LOG%" 2>&1 || goto :faillog
+  )
+)
+:drvdone
 
 reg load HKLM\WOASYS %WIN%\Windows\System32\config\SYSTEM >> "%LOG%" 2>&1 || goto :faillog
 set CS=1
