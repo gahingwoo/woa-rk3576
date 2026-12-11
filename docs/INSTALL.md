@@ -150,4 +150,25 @@ installation from WinPE without erasing it. Other ways:
 - No Wi-Fi or Bluetooth under Windows (AIC8800D80, no driver on `main`).
   Use Ethernet.
 
+### JLCLab (LCKFB) TaishanPi 1M (RK3566)
+
+Not board-tested yet.
+
+- The eMMC is 16 GB. The script keeps the two firmware partitions and takes
+  the rest. Windows 11 24H2 (26100) and later are allowed on this board.
+- If the script finds no free space, the eMMC's GPT still ends at 16 MiB:
+  run `sgdisk -e` on the eMMC from Linux, then retry.
+- The USB 2.0 Type-A port: on 24H2 and later the stick's
+  `woa-drivers-24h2\rkcp0d20-ehci` is enough. On 22H2/23H2 it needs
+  worproject's `usbehci_nointerlocked`, which this project does not ship.
+  To add it to your stick, run on your PC (it says what it downloads, from
+  where, and asks first):
+  - Windows, elevated: `powershell -ExecutionPolicy Bypass -File
+    tools\woa-deploy\ehci-3rdparty.ps1 -Stick E:`
+  - Linux: `bash tools/woa-deploy/ehci-3rdparty.sh /media/you/WINPE`
+    (needs wimtools and libhivex-bin)
+
+  WinPE then sees the stick in that port, and the deploy script asks before
+  it adds the driver to Windows. Without it, use the USB 3 port.
+
 If it does not boot: [troubleshooting](troubleshooting.md).

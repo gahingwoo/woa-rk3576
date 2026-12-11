@@ -97,4 +97,16 @@ Windows 会完成初始设置（不联网也能完成），进入桌面，右下
 - `main` 上的部署脚本只装到 eMMC。装到 NVMe 的功能在 `rock4d-nvme` 分支上，还没合并。
 - Windows 下没有 Wi-Fi 和蓝牙（AIC8800D80，`main` 上没有驱动）。请用以太网。
 
+### JLCLab (LCKFB) TaishanPi 1M (RK3566)
+
+还没有板测。
+
+- eMMC 为 16 GB。脚本保留两个固件分区，其余给 Windows。这块板允许 Windows 11 24H2（26100）及更新版本。
+- 脚本找不到空闲空间时，说明 eMMC 的 GPT 仍止于 16 MiB：在 Linux 下对 eMMC 运行 `sgdisk -e` 后重试。
+- USB 2.0 Type-A 口：24H2 及更新版本用 U 盘上的 `woa-drivers-24h2\rkcp0d20-ehci` 即可。22H2/23H2 需要 worproject 的 `usbehci_nointerlocked`，本项目不分发它。要把它加到 U 盘上，在电脑上运行（会先说明下载什么、从哪里下载，并征求同意）：
+  - Windows（管理员）：`powershell -ExecutionPolicy Bypass -File tools\woa-deploy\ehci-3rdparty.ps1 -Stick E:`
+  - Linux：`bash tools/woa-deploy/ehci-3rdparty.sh /media/you/WINPE`（需要 wimtools 和 libhivex-bin）
+
+  之后 WinPE 能在这个口上看到 U 盘，部署脚本也会先询问再把驱动加进 Windows。没有它时请用 USB 3 口。
+
 启动不了时：见[故障排查](troubleshooting.zh-CN.md)。
