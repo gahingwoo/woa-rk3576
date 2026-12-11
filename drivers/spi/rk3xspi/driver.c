@@ -16,6 +16,9 @@ Environment:
 --*/
 
 #include "rk3xspi.h"
+#include <ntstrsafe.h>
+#include "../../include/rk_soc_km.h"
+#include "spi_soc.h"
 
 #ifdef ALLOC_PRAGMA
 #pragma alloc_text(INIT, DriverEntry)
@@ -122,10 +125,22 @@ Rk3xSpiEvtPrepareHardware(
     ULONG count;
     BOOLEAN memoryFound = FALSE;
     ULONG i;
+    WCHAR ids[RK_SOC_HWID_CHARS];
+    ULONG idChars = 0;
+    int hid = -1;
 
     UNREFERENCED_PARAMETER(ResourcesRaw);
 
     PAGED_CODE();
+
+    //
+    // RKCP3003 is an SPI controller on RK3576 and an I2S controller on
+    // RK3588 (spi_soc.h): map the window only for a pair the table knows.
+    //
+    if (NT_SUCCESS(RkSocQueryHardwareIds(WdfDeviceWdmGetPhysicalDevice(Device), ids, &idChars))) {
+        hid = RkSocMatchHid((const RK_SOC_WCHAR *)ids, idChars, SpiSocHids,
+                            (unsigned int)SPI_SOC_HID_COUNT);
+    }
 
     count = WdfCmResourceListGetCount(ResourcesTranslated);
     for (i = 0; i < count; i += 1) {
@@ -135,6 +150,19 @@ Rk3xSpiEvtPrepareHardware(
             continue;
         }
         if (desc->Type == CmResourceTypeMemory && !memoryFound) {
+            if ((hid < 0) ||
+                (SpiSocFind(SpiSocHids[hid],
+                            (unsigned long long)desc->u.Memory.Start.QuadPart) == NULL)) {
+                WCHAR text[160];
+
+                (VOID)RtlStringCchPrintfW(text, ARRAYSIZE(text),
+                    L"rk3xspi: not started: %S at 0x%I64X is not an SPI controller "
+                    L"this driver knows; nothing was mapped",
+                    (hid >= 0) ? SpiSocHids[hid] : "unknown hardware ID",
+                    desc->u.Memory.Start.QuadPart);
+                RkSocLogRefusal(WdfDeviceWdmGetDeviceObject(Device), STATUS_NOT_SUPPORTED, text);
+                return STATUS_NOT_SUPPORTED;
+            }
             ctx->RegsPhysical = desc->u.Memory.Start;
             ctx->RegsLength = desc->u.Memory.Length;
             ctx->Regs = (volatile UCHAR *)MmMapIoSpaceEx(desc->u.Memory.Start,

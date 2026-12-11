@@ -1,7 +1,9 @@
 ;
 ; rk3xspi.inf - Rockchip SPI controller (SpbCx controller driver)
 ;
-; Target: Windows on ARM64. Binds ACPI\RKCP3003.
+; Target: Windows on ARM64. Binds ACPI\RKCP3003. edk2-rk3588 gives the same
+; HID to its I2S controllers; the driver refuses any controller that is not
+; in spi_soc.h, and maps nothing for it.
 ;
 ; PREREQUISITE (EDK2 firmware port, also part of this project; WIP): the SPI
 ; controllers in Spi.asl are currently published with _HID "PRP0001" (a
