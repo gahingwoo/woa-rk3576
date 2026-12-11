@@ -182,6 +182,45 @@ answers, or when it is not installed, the endpoint stays plugged. It writes
 `JackSaradc` (1 when following rk3xsaradc) and `JackSaradcStates` next to the
 other `Jack*` values. `JackDetect` = 0 turns this off too. CI only.
 
+## TaishanPi 1M (RK3566): I2S/TDM and the RK809 (CI only)
+
+The RK3566 has no SAI. Its I2S1 (`rockchip,rk3568-i2s-tdm`, 0xFE410000) is
+the RK3588 I2S/TDM block the drivers came with, so csaudiork3x runs its
+original 16-bit I2S path on it. The codec is the RK809 PMIC's own.
+
+- rk3xi2sbus binds `ACPI\RKCP6004` as well as the SAI's `RKCP3004`.
+- `"rockchip,tplg" = "i2s-speaker"`: one render endpoint, Speakers, no
+  capture. `"rockchip,trcm-sync-tx-only" = 1`: RX on the TX clocks (CKR
+  TRCM), TX and RX started together and stopped with the last stream.
+- rk809codec (`ACPI\RKCP6809`): reset, playback power-up, class D speaker
+  path, 48 kHz 16-bit slave, unmuted in D0; powered down in D3. Only codec
+  registers 0x12..0x4F are written. Status in `Device Parameters`
+  (`ChipId`, `InitStatus`, `InitFailedReg`).
+- pl330dma needs no change: the PL330 is the same, and DMA1 is only a new
+  ACPI device.
+
+What the firmware must add (edk2-rk356x, TaishanPi 1M), none of it there
+today:
+
+1. Pins, function 1 (i2s1m0): GPIO1 PA2 MCLK, PA3 SCLK TX, PA5 LRCK TX,
+   PA7 SDO0, PB3 SDI0.
+2. CRU (0xFDD20000), mclk 12.288 MHz (256 fs) from GPLL at 1188 MHz:
+   CLKSEL_CON15 (0x13C) = 0x8F7F0400 (source GPLL, divide by 1, frac
+   output, i2s1_mclkout_tx from clk_i2s1_8ch_tx); CLKSEL_CON16 (0x140) =
+   0x00803057 (128/12375); CLKGATE_CON6 (0x318) = 0x0F000000 (TX src, frac,
+   mclk, mclkout on); CLKGATE_CON5 (0x314) = 0x08000000 (hclk_i2s1_8ch).
+3. GRF (0xFDC60000), as Linux does for trcm-sync-tx-only: SOC_CON1 (0x504)
+   = 0x00200020 (MCLK out from TX), SOC_CON2 (0x508) = 0x00020002 (I2S1
+   MCLK TX output enable).
+4. DSDT: a `DMA1` device, `ARMH0330`, 0xFE550000 length 0x4000, GSIV 48
+   and 47 (GIC_SPI 16, 15), `_DSD` `"ctlrName" = "DMA1"`. In I2S1's `_DSD`:
+   `"rockchip,dma" = "DMA1"`, `"rockchip,tx" = 2`, `"rockchip,rx" = 3`,
+   `"rockchip,tplg" = "i2s-speaker"`, `"rockchip,mclk-fs" = 256`, and
+   `_DEP` on DMA1. Better still, `_STA` reads CLKSEL_CON15 back as SAI1
+   does on the RK3576, so a boot without the clock publishes nothing.
+
+The PL330 programs are 32-bit: the audio buffer must be below 4 GB.
+
 ## What is not done
 
 - Hardware volume: Windows' volume is applied in software; the codec sits at

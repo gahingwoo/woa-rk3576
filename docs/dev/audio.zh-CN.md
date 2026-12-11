@@ -140,6 +140,24 @@ ROCK 4D 的 J18 没有检测开关。它的麦克风触点从 VCCA3V3_CODEC 经 
 
 （固件：与 `BOARD_CODEC_NO_HPDET` 并列的 `BOARD_CODEC_HPDET_SARADC`。）es8323 在 `\Callback\Rk3xSaradcJack` 上注册，先询问当前状态，之后像处理 GPIO 边沿一样处理每次变化：控制功放，并把 `CSAudioEndpointJackState` 发给 csaudiork3x。SARADC 驱动还没应答或没安装时，端点保持插入状态。它在其他 `Jack*` 值旁边写入 `JackSaradc`（跟随 rk3xsaradc 时为 1）和 `JackSaradcStates`。`JackDetect` 设为 0 同样会关掉它。仅 CI。
 
+## TaishanPi 1M（RK3566）：I2S/TDM 和 RK809（仅 CI）
+
+RK3566 没有 SAI。它的 I2S1（`rockchip,rk3568-i2s-tdm`，0xFE410000）就是这些驱动原本面向的 RK3588 I2S/TDM，所以 csaudiork3x 在上面跑原来的 16 位 I2S 路径。codec 是 RK809 PMIC 自带的。
+
+- rk3xi2sbus 除了 SAI 的 `RKCP3004`，也绑定 `ACPI\RKCP6004`。
+- `"rockchip,tplg" = "i2s-speaker"`：一个播放端点 Speakers，没有录音。`"rockchip,trcm-sync-tx-only" = 1`：RX 用 TX 的时钟（CKR TRCM），TX 和 RX 一起启动，最后一个流停止时才停。
+- rk809codec（`ACPI\RKCP6809`）：D0 时复位、上电播放通路、走 D 类喇叭、48 kHz 16 位从模式、解除静音；D3 时断电。只写 codec 寄存器 0x12..0x4F。状态在 `Device Parameters`（`ChipId`、`InitStatus`、`InitFailedReg`）。
+- pl330dma 不用改：PL330 一样，DMA1 只是一个新的 ACPI 设备。
+
+固件（edk2-rk356x，TaishanPi 1M）要加的，目前都没有：
+
+1. 引脚，功能 1（i2s1m0）：GPIO1 PA2 MCLK、PA3 SCLK TX、PA5 LRCK TX、PA7 SDO0、PB3 SDI0。
+2. CRU（0xFDD20000），mclk 12.288 MHz（256 fs），来自 1188 MHz 的 GPLL：CLKSEL_CON15（0x13C）= 0x8F7F0400（源 GPLL、1 分频、走小数分频、i2s1_mclkout_tx 取 clk_i2s1_8ch_tx）；CLKSEL_CON16（0x140）= 0x00803057（128/12375）；CLKGATE_CON6（0x318）= 0x0F000000（TX src、frac、mclk、mclkout 打开）；CLKGATE_CON5（0x314）= 0x08000000（hclk_i2s1_8ch）。
+3. GRF（0xFDC60000），与 Linux 处理 trcm-sync-tx-only 相同：SOC_CON1（0x504）= 0x00200020（MCLK 取自 TX），SOC_CON2（0x508）= 0x00020002（I2S1 MCLK TX 输出使能）。
+4. DSDT：加一个 `DMA1` 设备，`ARMH0330`，0xFE550000 长度 0x4000，GSIV 48 和 47（GIC_SPI 16、15），`_DSD` `"ctlrName" = "DMA1"`。I2S1 的 `_DSD` 里加 `"rockchip,dma" = "DMA1"`、`"rockchip,tx" = 2`、`"rockchip,rx" = 3`、`"rockchip,tplg" = "i2s-speaker"`、`"rockchip,mclk-fs" = 256`，并 `_DEP` DMA1。最好像 RK3576 的 SAI1 那样让 `_STA` 读回 CLKSEL_CON15，没设好时钟的那次启动就什么都不发布。
+
+PL330 的程序是 32 位的：音频缓冲区必须在 4 GB 以下。
+
 ## 还没做的
 
 - 硬件音量：Windows 的音量在软件里实现，codec 固定在 0 dB。
