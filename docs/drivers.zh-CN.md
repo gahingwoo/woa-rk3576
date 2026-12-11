@@ -20,6 +20,13 @@
 
 用 WinPE U 盘启动，运行 `woa-deploy\add-drivers.cmd`。它会把 U 盘上的驱动添加或更新到已安装的 Windows 里，不清除任何东西。
 
+## 装了 worproject 驱动的 RK3588 板子
+
+RK3588 板子（TaishanPi 4M）上不要在 worproject 的 [Rockchip-Windows-Drivers](https://github.com/worproject/Rockchip-Windows-Drivers)
+旁边再装我们的 `dwcmshc` 和 `rk3xspi`。它们和 worproject 的 SD 驱动（`ACPI\RKCPFE2C`）、I2S 驱动（`ACPI\RKCP3003`）匹配同一个 ID，
+Windows 会选较新的包，而我们的驱动会拒绝这两个设备，结果 SD 卡槽或音频不工作。处理器是 RK3588 时，`add-drivers.cmd` 和
+`deploy-windows.cmd` 不会添加这两个驱动。如果已经绑上了我们的驱动：设备管理器里对该设备选"更新驱动程序"→"让我从列表中选取"，选 worproject 的，重启，再删掉我们的包（`pnputil /enum-drivers`，`pnputil /delete-driver oemNN.inf`）。
+
 ## 在运行中的 Windows 里安装
 
 驱动要取自 WinPE 产物的 `woa-drivers\`（或驱动项目自己的已签名包），不要用 CI 构建产物：只有 WinPE 工作流会给驱动目录签名。

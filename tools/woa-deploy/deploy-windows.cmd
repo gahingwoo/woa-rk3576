@@ -248,8 +248,9 @@ echo Applying the image. This takes a while on eMMC.
 dism /English /Apply-Image /ImageFile:"%WIM%" /Index:%IDX% /ApplyDir:W:\ /Compact >> "%LOG%" 2>&1 || goto :faillog
 
 if "%SOC%"=="RK3566" goto :drv3566
-echo Adding the RK3576 drivers.
-dism /English /Image:W:\ /Add-Driver /Driver:"%DRIVERS%" /Recurse /ForceUnsigned >> "%LOG%" 2>&1 || goto :faillog
+echo Adding the drivers.
+rem RK3588: soc-drivers.cmd leaves out dwcmshc and rk3xspi (see there).
+call "%HERE%soc-drivers.cmd" W:\ "%DRIVERS%" "%LOG%" || goto :faillog
 goto :drvdone
 :drv3566
 call :drivers3566 || goto :faillog

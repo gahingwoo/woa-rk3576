@@ -26,6 +26,18 @@ Boot the WinPE stick and run `woa-deploy\add-drivers.cmd`. It adds or
 updates the drivers on the stick in the installed Windows without erasing
 anything.
 
+## RK3588 boards with worproject's drivers
+
+On an RK3588 board (TaishanPi 4M) do not install our `dwcmshc` or `rk3xspi`
+next to worproject's [Rockchip-Windows-Drivers](https://github.com/worproject/Rockchip-Windows-Drivers).
+They match the same IDs as worproject's SD driver (`ACPI\RKCPFE2C`) and I2S
+driver (`ACPI\RKCP3003`), Windows takes the newer package, and ours refuse
+those devices, so the SD slot or the audio stops working. `add-drivers.cmd`
+and `deploy-windows.cmd` leave the two out when the processor is an RK3588.
+If ours is already bound: Device Manager, the device, Update driver, Let me
+pick, choose worproject's, restart, then remove ours
+(`pnputil /enum-drivers`, `pnputil /delete-driver oemNN.inf`).
+
 ## In the running Windows
 
 Take the driver from the WinPE artifact's `woa-drivers\` (or the driver

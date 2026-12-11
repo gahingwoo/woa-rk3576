@@ -14,6 +14,8 @@ rem and sdstor (inbox, the disk on it). Both must be 0, boot start.
 rem
 rem On the TaishanPi 1M (RK3566, eMMC HID RKCP6D40) only the RK3566 driver
 rem set is added, the same list deploy-windows.cmd uses.
+rem On RK3588 (TaishanPi 4M) soc-drivers.cmd leaves out dwcmshc and rk3xspi,
+rem whose IDs worproject's drivers serve there.
 rem ---------------------------------------------------------------------------
 setlocal enabledelayedexpansion
 
@@ -38,7 +40,7 @@ echo win=%WIN% >> "%LOG%"
 
 echo Adding the drivers.
 reg query HKLM\SYSTEM\CurrentControlSet\Enum\ACPI\RKCP6D40 >nul 2>&1 && goto :drv3566
-dism /English /Image:%WIN%\ /Add-Driver /Driver:"%DRIVERS%" /Recurse /ForceUnsigned >> "%LOG%" 2>&1 || goto :faillog
+call "%~dp0soc-drivers.cmd" %WIN%\ "%DRIVERS%" "%LOG%" || goto :faillog
 goto :drvdone
 :drv3566
 echo RK3566 >> "%LOG%"
