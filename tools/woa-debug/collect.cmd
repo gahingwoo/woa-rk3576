@@ -228,6 +228,55 @@ reg query "HKLM\SYSTEM\CurrentControlSet\Control\CrashControl" /s > "%OUT%\79-cr
 echo   %TIME%  79-crashcontrol >> "%OUT%\00-index.txt"
 
 rem =========================================================================
+rem  EXPERIMENT: which USB request fails on the RK3566 EHCI (top port)?
+rem =========================================================================
+rem
+rem TaishanPi 1M, 2026-12-11: with usbehci_nointerlocked on RKCP0D20 a USB
+rem stick in the top port enumerates (descriptors and serial read), then
+rem USBSTOR fails to start: code 10, 0xC0000001. Nothing on the stick says
+rem which request failed. USBPORT and USBHUB log every URB with its USBD
+rem status to ETW, so record them over an unplug/replug:
+rem   SET_CONFIGURATION or GET_MAX_LUN failing   = still EP0, driver side
+rem   bulk URB with XACT_ERROR / BABBLE / DEV_NOT_RESPONDING = wire, PHY, VBUS
+rem   bulk URB that never completes (timeout/cancel) = schedule or interrupt
+rem WinPE has wpr but no logman or tracerpt, and no USBPORT manifest, so the
+rem .etl is decoded on a full Windows: tracerpt 90-usb2.etl -of XML.
+rem Skipped when there is no RKCP0D20 with a driver (no usbehci package).
+pnputil /enum-devices /deviceid "ACPI\RKCP0D20" | find /i "Started" >nul 2>&1
+if not errorlevel 1 (
+  setlocal disabledelayedexpansion
+  > "%OUT%\usb2-trace.wprp" echo ^<?xml version="1.0" encoding="utf-8"?^>
+  >>"%OUT%\usb2-trace.wprp" echo ^<WindowsPerformanceRecorder Version="1.0"^>^<Profiles^>
+  >>"%OUT%\usb2-trace.wprp" echo ^<EventCollector Id="EC_Usb2" Name="usb2"^>^<BufferSize Value="256"/^>^<Buffers Value="64"/^>^</EventCollector^>
+  >>"%OUT%\usb2-trace.wprp" echo ^<EventProvider Id="EP_UsbPort" Name="C88A4EF5-D048-4013-9408-E04B7DB2814A" Level="5"/^>
+  >>"%OUT%\usb2-trace.wprp" echo ^<EventProvider Id="EP_UsbHub" Name="7426A56B-E2D5-4B30-BDEF-B31815C1A74A" Level="5"/^>
+  >>"%OUT%\usb2-trace.wprp" echo ^<EventProvider Id="EP_Pnp" Name="9C205A39-1250-487D-ABD7-E831C6290539" Level="5"/^>
+  >>"%OUT%\usb2-trace.wprp" echo ^<Profile Id="Usb2.Verbose.Memory" Name="Usb2" Description="USB2 stack" LoggingMode="Memory" DetailLevel="Verbose"^>^<Collectors^>^<EventCollectorId Value="EC_Usb2"^>^<EventProviders^>
+  >>"%OUT%\usb2-trace.wprp" echo ^<EventProviderId Value="EP_UsbPort"/^>^<EventProviderId Value="EP_UsbHub"/^>^<EventProviderId Value="EP_Pnp"/^>
+  >>"%OUT%\usb2-trace.wprp" echo ^</EventProviders^>^</EventCollectorId^>^</Collectors^>^</Profile^>^</Profiles^>^</WindowsPerformanceRecorder^>
+  echo.
+  echo ==========================================================
+  echo  USB2 trace.  Close this window to skip it.
+  echo ==========================================================
+  echo.
+  echo  Step 1 of 2: UNPLUG the USB stick from the TOP Type-A port,
+  echo  wait two seconds, then press a key.
+  pause
+  pnputil /enum-devices /class USB /relations > "%OUT%\90-usb-before.txt" 2>&1
+  wpr -cancel >nul 2>&1
+  wpr -start "%OUT%\usb2-trace.wprp!Usb2" > "%OUT%\90-wpr.txt" 2>&1
+  echo.
+  echo  Step 2 of 2: PLUG the stick back into the TOP port, wait
+  echo  fifteen seconds, then press a key.
+  pause
+  wpr -stop "%OUT%\90-usb2.etl" >> "%OUT%\90-wpr.txt" 2>&1
+  pnputil /enum-devices /class USB /relations > "%OUT%\91-usb-after.txt" 2>&1
+  pnputil /enum-devices /class DiskDrive >> "%OUT%\91-usb-after.txt" 2>&1
+  endlocal
+  echo   %TIME%  90/91 usb2-trace >> "%OUT%\00-index.txt"
+)
+
+rem =========================================================================
 rem  EXPERIMENT: does the SD driver see the card come and go?
 rem =========================================================================
 rem
