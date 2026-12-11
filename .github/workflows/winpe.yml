@@ -17,6 +17,7 @@ on:
       - 'tools/woa-deploy/**'
       - '.github/workflows/winpe.yml'
       - 'drivers/bluetooth/**'
+      - 'drivers/usb/**'
 
 permissions:
   contents: read
@@ -290,6 +291,18 @@ jobs:
             if (-not (Test-Path (Join-Path $bt $f))) { throw "bcm4345bt package: $f missing" }
           }
 
+          # rkcp0d20-ehci (INF-only, Windows 11 26100 and later, TaishanPi 1M
+          # USB 2.0 Type-A port): on the media in woa-drivers-24h2, outside
+          # DRIVER_STAGE so neither this 22621 image nor an RK3576 deploy
+          # takes it; deploy-windows.cmd adds it on RK3566 for 26100+.
+          $ehci = 'C:\rk-ehci24h2\rkcp0d20-ehci'
+          New-Item -ItemType Directory -Force -Path $ehci | Out-Null
+          Copy-Item drivers\usb\rkcp0d20-ehci\rkcp0d20-ehci.inf $ehci
+          & $i2c /driver:"$ehci" /os:10_GE_ARM64 /verbose
+          if ($LASTEXITCODE) { throw "inf2cat failed for rkcp0d20-ehci: $LASTEXITCODE" }
+          & $st sign /fd sha256 /f $pfx /p $pfxPw (Join-Path $ehci 'rkcp0d20-ehci.cat')
+          if ($LASTEXITCODE) { throw "signtool failed for rkcp0d20-ehci: $LASTEXITCODE" }
+
           # The signer, for trusting this run's packages on an installed
           # Windows before pnputil (docs/INSTALL.md): certutil -addstore -f
           # Root signer.cer, then TrustedPublisher. DISM ignores it.
@@ -461,6 +474,9 @@ jobs:
             Get-ChildItem "$env:PE_ROOT\media\woa-drivers" -Recurse -Filter *.inf |
               ForEach-Object { Write-Host "   media: $($_.FullName)" }
           }
+          if (Test-Path C:\rk-ehci24h2) {
+            Copy-Item C:\rk-ehci24h2 "$env:PE_ROOT\media\woa-drivers-24h2" -Recurse -Force
+          }
           if (Test-Path $env:AUDIO_STAGE) {
             Copy-Item $env:AUDIO_STAGE "$env:PE_ROOT\media\woa-audio" -Recurse -Force
             Copy-Item 'C:\rk-test.cer' "$env:PE_ROOT\media\woa-audio\woa-test-signing.cer" -Force
@@ -545,6 +561,7 @@ jobs:
           path: |
             C:\WinPE_arm64\media\woa-drivers\**
             C:\WinPE_arm64\media\woa-tools\**
+            C:\WinPE_arm64\media\woa-drivers-24h2\**
           retention-days: 30
           if-no-files-found: error
 
