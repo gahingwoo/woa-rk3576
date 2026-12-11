@@ -36,6 +36,14 @@
  *
  * Both: the controller divides the CRU clock by two (RK3288_CLKGEN_DIV).
  *
+ * RK3588: no entry, on purpose. edk2-rk3588 gives its SD slot RKCPFE2C at
+ * 0xFE2C0000 (the RK3566 sdmmc1 base, under another HID), and is refused
+ * here. Its card clock is SCMI_CCLK_SD in the secure CRU (mainline
+ * rk3588-base.dtsi), which only EL3 can set, and its UHS-I signal voltage
+ * is an RK806 rail; worproject's dwcmshc gets both from edk2-rk3588's BL31
+ * through the Rockchip SiP SD/MMC service, so that driver is the one for
+ * RK3588 boards.
+ *
  * Copyright (c) 2026 Ga Hing Woo <gahing@gahingwoo.com>
  * SPDX-License-Identifier: GPL-2.0-only
  */
