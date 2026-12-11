@@ -25,11 +25,17 @@ import shutil
 import sys
 import zipfile
 
-BOARDS = ('tspi3m', 'cm5io', 'rock4d')
+BOARDS = ('tspi3m', 'cm5io', 'rock4d', 'tspi1m')
+# "all" in drivers.tsv: the RK3576 boards. The TaishanPi 1M (RK3566) takes
+# only the rows that name it.
+ALL_BOARDS = ('tspi3m', 'cm5io', 'rock4d')
 FROM = ('woa', 'gpu', 'npu')
 # Files a driver folder may carry; symbols and documentation stay out.
 DRIVER_FILES = ('.inf', '.cat', '.sys', '.dll', '.man')
 NULL_DRIVERS = ('malivop', 'rk3576-null')
+# Folders with no .sys of their own: the null drivers, and INF-only packages
+# that install an inbox driver (rkcp0d20-ehci: usbehci with one setting).
+NO_SYS = NULL_DRIVERS + ('rkcp0d20-ehci',)
 # drivers.tsv's os column: which Windows builds a driver is for.
 #   win10       builds below 22000 (Windows 10 is 19041 to 19045 here)
 #   win11       build 22000 and later
@@ -42,6 +48,7 @@ BUILD_MAX = 99999
 OS_NAMED = {'all': (0, BUILD_MAX), 'win10': (0, 21999), 'win11': (22000, BUILD_MAX)}
 WIN10_BUILD = 19045   # the Windows 10 the -win10 lists are for
 WIN11_BUILD = 22000   # the first Windows 11: the plain lists
+OLDEST_BUILD = 19041  # the oldest Windows these packages are for: no gaps below it
 # The newest KMDF each Windows build has: a driver for a build below 22000
 # that asks for more cannot bind to the framework there (Windows 10 22H2
 # has Wdf01000.sys 1.31.19041).
@@ -77,7 +84,7 @@ def gaps(rows):
         if r['of'] or tuple(r['builds']) == (0, BUILD_MAX) or r['builds'][1] != BUILD_MAX:
             continue
         spans = sorted(tuple(x['builds']) for x in rows if x is r or x['of'] == r['dir'])
-        at = 0
+        at = OLDEST_BUILD
         for lo, hi in spans:
             if lo > at:
                 out.append((r, at, lo - 1))
@@ -90,12 +97,14 @@ def gaps(rows):
 def boards(field, line):
     if field == '-':
         return []
-    if field == 'all':
-        return list(BOARDS)
-    out = field.split(',')
-    for b in out:
-        if b not in BOARDS:
+    out = []
+    for b in field.split(','):
+        if b == 'all':
+            out += [x for x in ALL_BOARDS if x not in out]
+        elif b not in BOARDS:
             sys.exit(f'drivers.tsv line {line}: unknown board {b}')
+        elif b not in out:
+            out.append(b)
     return out
 
 
@@ -257,7 +266,7 @@ def main():
         if n:
             problems += [f'{d}: {m}, not in {src}' for m in complete_driver(src, dst)]
         files = [f.lower() for f in os.listdir(dst)] if n else []
-        need = ['.inf', '.cat'] + ([] if d in NULL_DRIVERS else ['.sys'])
+        need = ['.inf', '.cat'] + ([] if d in NO_SYS else ['.sys'])
         for ext in need:
             if not any(f.endswith(ext) for f in files):
                 problems.append(f'{d}: no {ext} in {src}')

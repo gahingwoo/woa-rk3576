@@ -1,7 +1,7 @@
 # install-online.ps1 - install.cmd /online: put the driver package for one
 # board into this running Windows without starting any of it.
 #
-#   install-online.ps1 -Board tspi3m|cm5io|rock4d [-Optional] [-Plan]
+#   install-online.ps1 -Board tspi3m|cm5io|rock4d|tspi1m [-Optional] [-Plan]
 #
 # 1. Trusts certs\*.cer (Root and TrustedPublisher).
 # 2. Stages every driver of boards\<board>.txt (and <board>-optional.txt with
@@ -40,9 +40,10 @@
 #    On Windows 10 the same task also removes stornvme.inf from the
 #    DriverDatabase entry for PCI\CC_010802 when rk3xnvme is in the list,
 #    so the NVMe controller takes rk3xnvme (see rk3xnvme's README).
-# 3a. Wi-Fi (bcmwlwdi on Windows 10, bcmwlwifi on Windows 11 up to 23H2)
+# 3a. Wi-Fi (bcmwlwdi on Windows 10, bcmwlwifi on Windows 11)
 #    or Bluetooth (bcm4345bt) in the list: runs install-firmware.ps1
-#    -Chip 43456 (TaishanPi 3M) or 43752 (CM5-IO) in a native PowerShell,
+#    -Chip 43456 (TaishanPi 3M), 43752 (CM5-IO) or 43430 (TaishanPi 1M)
+#    in a native PowerShell,
 #    once. It fetches the Wi-Fi files and the Bluetooth patchram.
 #    The firmware is not redistributable, so it is not in the package: the
 #    script downloads it from pinned commits, checks its SHA-256 and keeps
@@ -133,9 +134,9 @@ $UnmapOnWin10 = @{
 # install-firmware.ps1 fetches the files for, per board (the Wi-Fi files
 # and the Bluetooth patchram of that module).
 $WifiFirmware = @{
-    'bcmwlwdi' = @{ 'tspi3m' = '43456'; 'cm5io' = '43752' }
-    'bcm4345bt' = @{ 'tspi3m' = '43456'; 'cm5io' = '43752' }
-    'bcmwlwifi' = @{ 'tspi3m' = '43456'; 'cm5io' = '43752' }
+    'bcmwlwdi' = @{ 'tspi3m' = '43456'; 'cm5io' = '43752'; 'tspi1m' = '43430' }
+    'bcm4345bt' = @{ 'tspi3m' = '43456'; 'cm5io' = '43752'; 'tspi1m' = '43430' }
+    'bcmwlwifi' = @{ 'tspi3m' = '43456'; 'cm5io' = '43752'; 'tspi1m' = '43430' }
 }
 $MarkOnlyIfNoDriver = @{
     'dwc_eqos' = 'network adapter with a driver: staged only, so a remote session keeps its connection'

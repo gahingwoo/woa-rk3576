@@ -11,6 +11,10 @@ on:
         description: 'Enable the kernel debugger on the media (reads DbgPrint over serial)'
         type: boolean
         default: false
+      branch_drivers:
+        description: 'TaishanPi 1M board test: also build the unmerged branch drivers into woa-drivers-branch (deploy-windows.cmd /branch-drivers)'
+        type: boolean
+        default: false
   push:
     paths:
       - 'tools/woa-debug/**'
@@ -18,6 +22,7 @@ on:
       - '.github/workflows/winpe.yml'
       - 'drivers/bluetooth/**'
       - 'drivers/usb/**'
+      - 'drivers/net/bcmwlsdio/**'
 
 permissions:
   contents: read
@@ -303,6 +308,82 @@ jobs:
           & $st sign /fd sha256 /f $pfx /p $pfxPw (Join-Path $ehci 'rkcp0d20-ehci.cat')
           if ($LASTEXITCODE) { throw "signtool failed for rkcp0d20-ehci: $LASTEXITCODE" }
 
+          # TaishanPi 1M Wi-Fi: bcmwlwifi as build-woa.ps1 packs it
+          # (bcmwlsdio.vcxproj's WiFiCx INF, the binary and its lower filter,
+          # not the bring-up INF nor the Windows 10 build in wdi\), with the
+          # firmware script. On the media in woa-drivers-rk3566, outside
+          # DRIVER_STAGE, so neither this image nor an RK3576 deploy takes
+          # it; deploy-windows.cmd adds it on RK3566 for 22000 and later.
+          msbuild drivers\net\bcmwlsdio\bcmwlsdio.vcxproj /p:Configuration=Release /p:Platform=ARM64 `
+                  /p:WindowsTargetPlatformVersion=$env:WDK_VERSION /p:SignMode=Off /m /nologo /v:minimal
+          if ($LASTEXITCODE -ne 0) { throw 'msbuild failed for bcmwlsdio' }
+          $wl = 'C:\rk-rk3566\bcmwlwifi'
+          New-Item -ItemType Directory -Force -Path $wl | Out-Null
+          $only = @('bcmwlwifi.inf', 'bcmwlsdio.sys', 'bwlsdflt.sys')
+          Get-ChildItem drivers\net\bcmwlsdio\ARM64\Release -Recurse -File |
+            Where-Object { $only -contains $_.Name -and $_.FullName -notmatch '\\(obj|wdi)\\' } |
+            Copy-Item -Destination $wl -Force
+          $got = @(Get-ChildItem $wl -File | Select-Object -ExpandProperty Name | Sort-Object)
+          if (Compare-Object $got @($only | Sort-Object)) { throw "bcmwlwifi: has $($got -join ', ')" }
+          & $i2c /driver:"$wl" /os:10_CO_ARM64,10_NI_ARM64,10_GE_ARM64
+          if ($LASTEXITCODE) { throw "inf2cat failed for bcmwlwifi: $LASTEXITCODE" }
+          & $st sign /fd sha256 /f $pfx /p $pfxPw (Get-ChildItem $wl -Include *.cat,*.sys -Recurse | Select-Object -ExpandProperty FullName)
+          if ($LASTEXITCODE) { throw "signtool failed for bcmwlwifi: $LASTEXITCODE" }
+          Copy-Item drivers\net\bcmwlsdio\install-firmware.ps1 $wl -Force
+
+          # Dispatched with branch_drivers: the TaishanPi 1M drivers of
+          # branches not merged yet, each built from its branch tip and
+          # test-signed here, into woa-drivers-branch (BRANCHES.txt names the
+          # commits). deploy-windows.cmd adds them only with /branch-drivers.
+          if ('${{ github.event_name == 'workflow_dispatch' && inputs.branch_drivers }}' -eq 'true') {
+            $br = 'C:\rk-branch'
+            New-Item -ItemType Directory -Force -Path $br | Out-Null
+            # Sln: folders of build\RockchipDrivers.sln's output; Proj: projects
+            $sets = @(
+              @{ Branch = 'rk3566-eqos';            Sln = @('dwc_eqos'); Proj = @() },
+              @{ Branch = 'rk809-pwrkey';           Sln = @(); Proj = @('drivers\input\rk806pwrkey\rk806pwrkey.vcxproj') },
+              @{ Branch = 'tspi1m-touch-backlight'; Sln = @(); Proj = @('drivers\input\ft5x06\ft5x06.vcxproj', 'drivers\video\gp7101\gp7101.vcxproj') },
+              @{ Branch = 'tspi1m-audio';           Sln = @('rk3xi2sbus', 'csaudiork3x', 'pl330dma'); Proj = @('drivers\audio\codecs\rk809\rk809codec.vcxproj') }
+            )
+            foreach ($s in $sets) {
+              $wt = "C:\wt\$($s.Branch)"
+              git fetch --depth 1 origin $s.Branch
+              if ($LASTEXITCODE) { throw "git fetch $($s.Branch) failed" }
+              git worktree add --detach $wt FETCH_HEAD
+              if ($LASTEXITCODE) { throw "git worktree add $($s.Branch) failed" }
+              "$($s.Branch) $(git -C $wt rev-parse HEAD)" | Add-Content "$br\BRANCHES.txt"
+              if ($s.Sln.Count) {
+                msbuild "$wt\build\RockchipDrivers.sln" /p:Configuration=Release /p:Platform=ARM64 `
+                        /p:SignMode=Off /p:WoaDriverBuild=${{ github.run_number }} /m /nologo /v:minimal
+                if ($LASTEXITCODE) { throw "msbuild failed for the $($s.Branch) solution" }
+                foreach ($n in $s.Sln) {
+                  $src = "$wt\build\ARM64\Release\Output\$n"
+                  if (-not (Test-Path "$src\$n.sys")) { throw "no $n.sys in $src" }
+                  New-Item -ItemType Directory -Force -Path "$br\$n" | Out-Null
+                  Get-ChildItem $src -File -Include *.sys,*.inf -Recurse | Copy-Item -Destination "$br\$n" -Force
+                }
+              }
+              foreach ($pj in $s.Proj) {
+                $n = [IO.Path]::GetFileNameWithoutExtension($pj)
+                msbuild "$wt\$pj" /p:Configuration=Release /p:Platform=ARM64 `
+                        /p:WindowsTargetPlatformVersion=$env:WDK_VERSION /p:SignMode=Off /m /nologo /v:minimal
+                if ($LASTEXITCODE) { throw "msbuild failed for $n ($($s.Branch))" }
+                New-Item -ItemType Directory -Force -Path "$br\$n" | Out-Null
+                Get-ChildItem (Join-Path (Split-Path "$wt\$pj") 'ARM64\Release') -Recurse -File -Include *.sys,*.inf |
+                  Where-Object { $_.FullName -notmatch '\\obj\\' } | Copy-Item -Destination "$br\$n" -Force
+                if (-not (Test-Path "$br\$n\$n.sys")) { throw "no $n.sys from $pj" }
+              }
+            }
+            foreach ($d in Get-ChildItem $br -Directory) {
+              & $i2c /driver:"$($d.FullName)" /os:10_RS3_ARM64
+              if ($LASTEXITCODE) { throw "inf2cat failed for branch $($d.Name): $LASTEXITCODE" }
+              & $st sign /fd sha256 /f $pfx /p $pfxPw (Get-ChildItem $d.FullName -Include *.cat,*.sys -Recurse | Select-Object -ExpandProperty FullName)
+              if ($LASTEXITCODE) { throw "signtool failed for branch $($d.Name): $LASTEXITCODE" }
+            }
+            Get-Content "$br\BRANCHES.txt" | Write-Host
+            Get-ChildItem $br -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize | Out-String | Write-Host
+          }
+
           # The signer, for trusting this run's packages on an installed
           # Windows before pnputil (docs/INSTALL.md): certutil -addstore -f
           # Root signer.cer, then TrustedPublisher. DISM ignores it.
@@ -477,6 +558,12 @@ jobs:
           if (Test-Path C:\rk-ehci24h2) {
             Copy-Item C:\rk-ehci24h2 "$env:PE_ROOT\media\woa-drivers-24h2" -Recurse -Force
           }
+          if (Test-Path C:\rk-rk3566) {
+            Copy-Item C:\rk-rk3566 "$env:PE_ROOT\media\woa-drivers-rk3566" -Recurse -Force
+          }
+          if (Test-Path C:\rk-branch) {
+            Copy-Item C:\rk-branch "$env:PE_ROOT\media\woa-drivers-branch" -Recurse -Force
+          }
           if (Test-Path $env:AUDIO_STAGE) {
             Copy-Item $env:AUDIO_STAGE "$env:PE_ROOT\media\woa-audio" -Recurse -Force
             Copy-Item 'C:\rk-test.cer' "$env:PE_ROOT\media\woa-audio\woa-test-signing.cer" -Force
@@ -562,6 +649,8 @@ jobs:
             C:\WinPE_arm64\media\woa-drivers\**
             C:\WinPE_arm64\media\woa-tools\**
             C:\WinPE_arm64\media\woa-drivers-24h2\**
+            C:\WinPE_arm64\media\woa-drivers-rk3566\**
+            C:\WinPE_arm64\media\woa-drivers-branch\**
           retention-days: 30
           if-no-files-found: error
 

@@ -33,7 +33,18 @@ rem (woa-drivers-24h2\rkcp0d20-ehci on 26100 and later, otherwise worproject's
 rem usbehci_nointerlocked if the user put it in woa-drivers-3rdparty; see
 rem ehci-3rdparty.ps1), and a fixed 2 GB page file. Other boards: unchanged.
 rem
+rem RK3566 Wi-Fi and Bluetooth (AP6212, BCM43430): bcm4345bt from
+rem woa-drivers, bcmwlwifi from woa-drivers-rk3566 (Windows 11 only), and the
+rem Broadcom firmware from woa-firmware\brcm if firmware-43430.sh put it on
+rem the stick (this repository does not ship it). Without it, the installed
+rem Windows runs install-firmware.ps1 -Chip 43430 later. See :extras3566.
+rem
 rem Usage: from the WinPE command prompt, run this file from the stick.
+rem   deploy-windows.cmd                   as above
+rem   deploy-windows.cmd /branch-drivers   RK3566 only: also every package in
+rem                                        woa-drivers-branch (drivers from
+rem                                        branches not merged yet, for a
+rem                                        board test). Off by default.
 rem
 rem "deploy-windows.cmd /sizecheck <bytes> [<min GB>]" only runs the size
 rem decision of step 1 on that byte count, prints GB=<n> and exits 0 when it
@@ -49,6 +60,20 @@ if /i "%~1"=="/sizecheck" (
   echo GB=!GB!
   exit /b !RC!
 )
+rem "deploy-windows.cmd /extras3566 <W:> <build> [/branch-drivers]": only the
+rem RK3566 Wi-Fi, firmware and branch-driver step, into the Windows at <W:>.
+rem add-drivers.cmd runs it.
+if /i "%~1"=="/extras3566" (
+  set STICK=%~d0
+  if not defined LOG set LOG=%~d0\woa-deploy\add-drivers.log
+  set BNUM=%~3
+  set BRANCHDRV=
+  if /i "%~4"=="/branch-drivers" set BRANCHDRV=1
+  call :extras3566 %~2
+  exit /b !errorlevel!
+)
+set BRANCHDRV=
+if /i "%~1"=="/branch-drivers" set BRANCHDRV=1
 
 set HERE=%~dp0
 set STICK=%~d0
@@ -358,13 +383,14 @@ goto :fwok
 
 :drivers3566
 echo Adding the RK3566 drivers.
-for %%n in (dwcsdhc dwcmshc rk3xgpio rk3xi2c rkled rk3xsaradc rk3576-null) do (
+for %%n in (dwcsdhc dwcmshc rk3xgpio rk3xi2c rkled rk3xsaradc rk3576-null bcm4345bt) do (
   if exist "%DRIVERS%\%%n\" (
     dism /English /Image:W:\ /Add-Driver /Driver:"%DRIVERS%\%%n" /Recurse /ForceUnsigned >> "%LOG%" 2>&1 || exit /b 1
   ) else (
     echo   %%n is not on this stick, skipped.
   )
 )
+call :extras3566 W: || exit /b 1
 rem The USB 2.0 Type-A port (EHCI, ACPI\RKCP0D20). From 26100 the inbox
 rem usbehci takes NoInterlockedOpOnCommonBuffers and our INF-only package
 rem sets it. Before that it needs worproject's patched usbehci, which we do
@@ -398,6 +424,60 @@ if /i "%YN%"=="n" (
 )
 echo ehci=%EHCI% >> "%LOG%"
 dism /English /Image:W:\ /Add-Driver /Driver:"%EHCI%" /ForceUnsigned >> "%LOG%" 2>&1 || exit /b 1
+exit /b 0
+
+:extras3566
+rem %1 = the target Windows drive (W:). BNUM = its build, BRANCHDRV = 1 to
+rem add woa-drivers-branch too. Wi-Fi: bcmwlwifi (WiFiCx, models from 22000)
+rem lives in woa-drivers-rk3566, outside woa-drivers, so neither the WinPE
+rem image nor an RK3576 deploy takes it.
+set TGT=%~1
+set W11=%STICK%\woa-drivers-rk3566\bcmwlwifi
+if %BNUM% LSS 22000 (
+  echo No Wi-Fi driver on this stick for build %BNUM%, skipped.
+) else if exist "%W11%\bcmwlwifi.inf" (
+  echo Adding bcmwlwifi ^(Wi-Fi, BCM43430^).
+  dism /English /Image:%TGT%\ /Add-Driver /Driver:"%W11%" /Recurse /ForceUnsigned >> "%LOG%" 2>&1 || exit /b 1
+) else (
+  echo No woa-drivers-rk3566\bcmwlwifi on this stick: no Wi-Fi driver.
+)
+rem The Broadcom Wi-Fi firmware and the Bluetooth patchram. Not part of this
+rem repository: firmware-43430.sh downloads them (pinned, SHA-256 checked)
+rem onto the stick, into woa-firmware\brcm. The drivers read them from
+rem System32\drivers\brcm.
+set FW=%STICK%\woa-firmware\brcm
+set FWN=0
+for %%f in (brcmfmac43430-sdio.bin brcmfmac43430-sdio.clm_blob brcmfmac43430-sdio.txt BCM43430A1.hcd) do (
+  if exist "%FW%\%%f" set /a FWN+=1
+)
+if "%FWN%"=="4" (
+  echo Copying the Wi-Fi firmware and Bluetooth patchram from woa-firmware\brcm.
+  mkdir %TGT%\Windows\System32\drivers\brcm 2>nul
+  for %%f in (brcmfmac43430-sdio.bin brcmfmac43430-sdio.clm_blob brcmfmac43430-sdio.txt BCM43430A1.hcd) do (
+    copy /y "%FW%\%%f" %TGT%\Windows\System32\drivers\brcm\ >> "%LOG%" 2>&1 || exit /b 1
+  )
+) else (
+  echo No Wi-Fi firmware on this stick ^(woa-firmware\brcm has %FWN% of 4 files^).
+  echo Wi-Fi and Bluetooth need it: after the first boot run, as administrator,
+  echo   powershell -ExecutionPolicy Bypass -File install-firmware.ps1 -Chip 43430
+  echo from woa-drivers-rk3566\bcmwlwifi ^(it downloads them^), then restart.
+)
+echo firmware files %FWN% of 4 >> "%LOG%"
+if not defined BRANCHDRV exit /b 0
+rem /branch-drivers: every folder in woa-drivers-branch is a test-signed
+rem package from a branch that is not merged yet (winpe.yml, run with
+rem branch_drivers). For a board test only.
+set BR=%STICK%\woa-drivers-branch
+if not exist "%BR%\" (
+  echo /branch-drivers: there is no woa-drivers-branch on this stick.
+  exit /b 0
+)
+echo Adding the branch drivers ^(not merged, for a board test^):
+for /d %%d in ("%BR%\*") do (
+  echo   %%~nxd
+  echo branch %%~nxd >> "%LOG%"
+  dism /English /Image:%TGT%\ /Add-Driver /Driver:"%%~d" /Recurse /ForceUnsigned >> "%LOG%" 2>&1 || exit /b 1
+)
 exit /b 0
 
 :faillog

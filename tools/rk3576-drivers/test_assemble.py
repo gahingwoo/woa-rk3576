@@ -22,7 +22,7 @@ import zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSEMBLE = os.path.join(HERE, 'assemble.py')
 TABLE = os.path.join(HERE, 'drivers.tsv')
-NULLS = ('malivop', 'rk3576-null')
+NULLS = ('malivop', 'rk3576-null', 'rkcp0d20-ehci')
 # Every board needs these; the 2026-11-26 ROCK 4D run had no audio because a
 # fallback dropped it silently.
 WIFI_INF = os.path.join(HERE, '..', '..', 'drivers', 'net', 'bcmwlsdio', 'bcmwlwdi.inf')
@@ -30,6 +30,11 @@ WIFI11_INF = os.path.join(HERE, '..', '..', 'drivers', 'net', 'bcmwlsdio', 'bcmw
 FIRMWARE = os.path.join(HERE, '..', '..', 'drivers', 'net', 'bcmwlsdio', 'install-firmware.ps1')
 EVERY_BOARD = ('dwcsdhc', 'dwcmshc', 'dwc_eqos', 'maliwddm', 'vdpu383',
                'rk3xi2sbus', 'csaudiork3x', 'es8323', 'rk3576-null')
+RK3576_BOARDS = ('tspi3m', 'cm5io', 'rock4d')
+# The TaishanPi 1M (RK3566): what deploy-windows.cmd installs there, plus
+# its Wi-Fi and Bluetooth (AP6212) and, from 24H2, the USB 2.0 Type-A port.
+TSPI1M = ('dwcsdhc', 'dwcmshc', 'rk3xgpio', 'rk3xi2c', 'rk3xsaradc', 'rkled',
+          'bcm4345bt', 'bcmwlwdi', 'bcmwlwifi', 'rk3576-null', 'rkcp0d20-ehci')
 
 
 def table_rows():
@@ -120,8 +125,18 @@ class Assemble(unittest.TestCase):
                             and d['builds'][0] <= build <= d['builds'][1]]
                     got = lines(os.path.join(root, 'boards', b + osk + '.txt'))
                     self.assertEqual(want, got, b + osk)
+                    if b == 'tspi1m':
+                        continue
                     for d in EVERY_BOARD:
                         self.assertIn(eth if d == 'dwc_eqos' else d, got, f'{b}{osk} has no {d}')
+            self.assertEqual(m['boards'], ['tspi3m', 'cm5io', 'rock4d', 'tspi1m'])
+            self.assertEqual(sorted(d['dir'] for d in m['drivers'] if 'tspi1m' in d['default']), sorted(TSPI1M))
+            self.assertFalse([d['dir'] for d in m['drivers'] if 'tspi1m' in d['optional']])
+            by = [l.split('\t') for l in lines(os.path.join(root, 'boards', 'tspi1m-builds.txt'))]
+            self.assertIn(['rkcp0d20-ehci', '26100', '99999'], by)
+            self.assertIn(['bcmwlwifi', '22000', '99999'], by)
+            self.assertNotIn('rkcp0d20-ehci', lines(os.path.join(root, 'boards', 'tspi1m.txt')))
+            self.assertTrue(os.path.isfile(os.path.join(root, 'drivers', 'rkcp0d20-ehci', 'rkcp0d20-ehci.inf')))
             for f in ('install.cmd', 'install-online.ps1', 'mark-reinstall.ps1', 'verify-bound.ps1', 'win10-nvme.cmd', 'install-firmware.ps1', 'VERSION.txt', 'SHA256SUMS.txt'):
                 self.assertTrue(os.path.isfile(os.path.join(root, f)), f)
             self.assertTrue(os.path.isfile(os.path.join(root, 'drivers', 'rk3576-null', 'rk3576-null.inf')))
@@ -164,7 +179,7 @@ class Assemble(unittest.TestCase):
             r, out = run(top, *make_inputs(top))
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             bd = os.path.join(out, 'rk3576-drivers', 'boards')
-            for b in ('tspi3m', 'cm5io', 'rock4d'):
+            for b in RK3576_BOARDS:
                 for kind in ('', '-optional'):
                     w11 = lines(os.path.join(bd, f'{b}{kind}.txt'))
                     w10 = lines(os.path.join(bd, f'{b}-win10{kind}.txt'))
@@ -191,9 +206,13 @@ class Assemble(unittest.TestCase):
                     self.assertIn(['rk3xnvme', '19041', '21999'], by)
                 if b in ('tspi3m', 'cm5io'):
                     self.assertIn(['bcmwlwdi', '19041', '21999'], by)
-                    self.assertIn(['bcmwlwifi', '22000', '26099'], by)
-            self.assertEqual(lines(os.path.join(bd, 'win10-skipped.txt')), [])
-            self.assertEqual(lines(os.path.join(bd, 'skipped.txt')), [])
+                    self.assertIn(['bcmwlwifi', '22000', '99999'], by)
+            # Only the TaishanPi 1M's USB 2.0 port goes without, before 24H2
+            # (worproject's patched usbehci, which this package does not ship).
+            self.assertEqual(lines(os.path.join(bd, 'win10-skipped.txt')),
+                             ['rkcp0d20-ehci\ttspi1m\tUSB 2.0 Type-A port of the TaishanPi 1M (EHCI, inbox usbehci, INF only)'])
+            self.assertEqual([l.split('\t')[:4] for l in lines(os.path.join(bd, 'skipped.txt'))],
+                             [['rkcp0d20-ehci', '19041', '26099', 'tspi1m']])
 
     def test_os_column(self):
         # A Windows 11 only driver leaves the Windows 10 lists and is named in
@@ -205,10 +224,12 @@ class Assemble(unittest.TestCase):
                 t = f.read()
             t = t.replace('rk3xspi      all            -         woa    SPI',
                           'rk3xspi      all            -         woa    win11 SPI')
-            t = t.replace('rkled        all            -         woa    Board LEDs',
-                          'rkled        all            -         woa    26100- Board LEDs')
+            t = t.replace('rkled        all,tspi1m     -         woa    Board LEDs',
+                          'rkled        all,tspi1m     -         woa    26100- Board LEDs')
             t += 'rk3xspi10    cm5io          -         woa    win10 SPI, Windows 10 build\n'
             t += 'rkled2      all            -         woa    22000-26099:rkled Board LEDs, 23H2 build\n'
+            self.assertIn('woa    win11 SPI', t)
+            self.assertIn('woa    26100- Board LEDs', t)
             with open(table, 'w', encoding='utf-8') as f:
                 f.write(t)
             woa, gpu, npu = make_inputs(top)
@@ -228,10 +249,10 @@ class Assemble(unittest.TestCase):
             sk = lines(os.path.join(bd, 'win10-skipped.txt'))
             self.assertIn('rk3xspi\ttspi3m,cm5io,rock4d\tSPI', sk)
             sk = [l.split('\t') for l in lines(os.path.join(bd, 'skipped.txt'))]
-            self.assertIn(['rk3xspi', '0', '21999', 'tspi3m,cm5io,rock4d', 'SPI'], sk)
+            self.assertIn(['rk3xspi', '19041', '21999', 'tspi3m,cm5io,rock4d', 'SPI'], sk)
             # rkled: 26100-, rkled2 covers 22000-26099, Windows 10 has neither
-            self.assertIn(['rkled', '0', '21999', 'tspi3m,cm5io,rock4d', 'Board LEDs'], sk)
-            self.assertFalse([x for x in sk if x[0] == 'rkled' and x[1] != '0'])
+            self.assertIn(['rkled', '19041', '21999', 'tspi3m,cm5io,rock4d,tspi1m', 'Board LEDs'], sk)
+            self.assertFalse([x for x in sk if x[0] == 'rkled' and x[1] != '19041'])
             self.assertFalse([x for x in sk if x[0] in ('rkled2', 'rk3xspi10', 'dwc_eqos', 'dwc_eqos10')])
             by = [l.split('\t') for l in lines(os.path.join(bd, 'rock4d-builds.txt'))]
             self.assertIn(['rkled', '26100', '99999'], by)
@@ -277,13 +298,14 @@ class Assemble(unittest.TestCase):
             with open(os.path.join(out, 'rk3576-drivers', 'manifest.json')) as f:
                 m = {d['dir']: d for d in json.load(f)['drivers']}
             self.assertEqual(m['bcmwlwdi']['builds'], [19041, 21999])
-            self.assertEqual(m['bcmwlwdi']['default'], ['tspi3m', 'cm5io'])
+            self.assertEqual(m['bcmwlwdi']['default'], ['tspi3m', 'cm5io', 'tspi1m'])
+            self.assertEqual(m['bcmwlwdi']['of'], 'bcmwlwifi')
             # bcmwlwifi: the WiFiCx INF alone (not the bring-up bcmwlsdio.inf)
             got = sorted(os.listdir(os.path.join(root, 'drivers', 'bcmwlwifi')))
             self.assertEqual(got, ['bcmwlsdio.sys', 'bcmwlwifi.cat', 'bcmwlwifi.inf', 'bwlsdflt.sys', 'install-firmware.ps1'])
             self.assertTrue(any(l.endswith('  drivers/bcmwlwifi/install-firmware.ps1') for l in sums))
-            self.assertEqual(m['bcmwlwifi']['builds'], [22000, 26099])
-            self.assertEqual(m['bcmwlwifi']['default'], ['tspi3m', 'cm5io'])
+            self.assertEqual(m['bcmwlwifi']['builds'], [22000, 99999])
+            self.assertEqual(m['bcmwlwifi']['default'], ['tspi3m', 'cm5io', 'tspi1m'])
             self.assertEqual(m['bcmwlwifi']['infs'], ['bcmwlwifi.inf'])
 
     def test_driver_file_needs_a_table_dir(self):

@@ -209,6 +209,9 @@ jobs:
                   assert want == got, (b, osk, want, got)
                   for d in want:
                       assert os.listdir(f'drivers/{d}'), d
+                  # the TaishanPi 1M (RK3566): its own short list, below
+                  if b == 'tspi1m':
+                      continue
                   # every board boots from its storage with these, and has
                   # audio, Ethernet and the no-driver devices, on both
                   for core in ('dwcsdhc', 'dwcmshc', 'maliwddm', 'vdpu383', 'rk3xi2sbus',
@@ -217,11 +220,21 @@ jobs:
                   assert ('dwc_eqos10' if osk else 'dwc_eqos') in want, (b, osk)
                   # Wi-Fi on the TaishanPi 3M and CM5-IO: bcmwlwdi (WDI) on
                   # Windows 10, bcmwlwifi (WiFiCx) on Windows 11
-                  wifi = b in ('tspi3m', 'cm5io')
+                  wifi = b in ('tspi3m', 'cm5io', 'tspi1m')
                   assert ('bcmwlwdi' in want) == (wifi and bool(osk)), (b, osk, 'bcmwlwdi')
                   assert ('bcmwlwifi' in want) == (wifi and not osk), (b, osk, 'bcmwlwifi')
               by = [l.split('\t')[0] for l in open(f'boards/{b}-builds.txt') if l.strip()]
               assert by == [d['dir'] for d in m['drivers'] if b in d['default']], (b, by)
+          # TaishanPi 1M (RK3566): what deploy-windows.cmd installs there, its
+          # AP6212 Wi-Fi and Bluetooth, and from 24H2 the USB 2.0 Type-A port
+          # (rkcp0d20-ehci, INF only: no .sys); none of the RK3576 drivers.
+          t1 = sorted(d['dir'] for d in m['drivers'] if 'tspi1m' in d['default'])
+          assert t1 == sorted(['dwcsdhc', 'dwcmshc', 'rk3xgpio', 'rk3xi2c', 'rk3xsaradc', 'rkled', 'bcm4345bt',
+                               'bcmwlwdi', 'bcmwlwifi', 'rk3576-null', 'rkcp0d20-ehci']), t1
+          got = sorted(os.listdir('drivers/rkcp0d20-ehci'))
+          assert got == ['rkcp0d20-ehci.cat', 'rkcp0d20-ehci.inf'], got
+          m_ehci = [d for d in m['drivers'] if d['dir'] == 'rkcp0d20-ehci'][0]
+          assert m_ehci['builds'] == [26100, 99999] and m_ehci['default'] == ['tspi1m'], m_ehci
           # bcmwlwdi.inf installs bwlsdflt.sys below NDIS: both signed in the
           # folder, nothing of the WiFiCx build (bcmwlsdio) next to them. The
           # firmware script is in the folder too (Maskrom Studio stages only
@@ -242,7 +255,7 @@ jobs:
           ids = [l.split(',')[-1].strip() for l in inf.splitlines() if l.startswith('%BCMWL.') and 'BCMWL_Inst,' in l]
           assert len(ids) == 5 and all(i.endswith('&FN_1') for i in ids), ids
           m_wifi = [d for d in m['drivers'] if d['dir'] == 'bcmwlwifi'][0]
-          assert m_wifi['builds'] == [22000, 26099] and m_wifi['infs'] == ['bcmwlwifi.inf'], m_wifi
+          assert m_wifi['builds'] == [22000, 99999] and m_wifi['infs'] == ['bcmwlwifi.inf'], m_wifi
           sums = open('SHA256SUMS.txt').read()
           assert '  drivers/bcmwlwdi/install-firmware.ps1\n' in sums and '  install-firmware.ps1\n' in sums
           assert '  drivers/bcmwlwifi/install-firmware.ps1\n' in sums
@@ -329,19 +342,21 @@ jobs:
             if ($stage -ne $case[1] -or $unmap -ne $case[1]) { $o | Out-Host; throw "build $($case[0]): rk3xnvme staged $stage, stornvme.inf removal $unmap, want $($case[1])" }
           }
           # Wi-Fi: bcmwlwdi and its firmware step on Windows 10, bcmwlwifi
-          # and its firmware step on Windows 11 up to 23H2, for the
-          # TaishanPi 3M (BCM43456) and the CM5-IO (BCM43752); nothing on
-          # the ROCK 4D. Each case: board, build, chip (empty: no Wi-Fi), driver.
-          foreach ($case in @(@('tspi3m', 19045, '43456', 'bcmwlwdi'), @('cm5io', 19045, '43752', 'bcmwlwdi'),
-                              @('tspi3m', 22631, '43456', 'bcmwlwifi'), @('cm5io', 22621, '43752', 'bcmwlwifi'),
-                              @('rock4d', 19045, '', ''), @('rock4d', 22631, '', ''))) {
+          # and its firmware step on Windows 11, for the TaishanPi 3M
+          # (BCM43456), the CM5-IO (BCM43752) and the TaishanPi 1M (BCM43430,
+          # 24H2 there); nothing on the ROCK 4D. Each case: board, build,
+          # chip (empty: no Wi-Fi), driver, an SDIO ID the plan names.
+          foreach ($case in @(@('tspi3m', 19045, '43456', 'bcmwlwdi', 'A9BF'), @('cm5io', 19045, '43752', 'bcmwlwdi', 'A9BF'),
+                              @('tspi3m', 22631, '43456', 'bcmwlwifi', 'A9BF'), @('cm5io', 22621, '43752', 'bcmwlwifi', 'A9BF'),
+                              @('tspi1m', 19045, '43430', 'bcmwlwdi', 'A9A6'), @('tspi1m', 26100, '43430', 'bcmwlwifi', 'A9A6'),
+                              @('rock4d', 19045, '', '', ''), @('rock4d', 22631, '', '', ''))) {
             $o = & powershell -NoProfile -ExecutionPolicy Bypass -File pkg\rk3576-drivers\install-online.ps1 -Board $case[0] -Plan -Build $case[1]
             if ($LASTEXITCODE -ne 0) { $o | Out-Host; throw "$($case[0]) plan for $($case[1]): exit $LASTEXITCODE" }
             foreach ($d in 'bcmwlwdi', 'bcmwlwifi') {
               $stage = $o | Where-Object { $_ -like "${d}: would stage *" } | Select-Object -First 1
               $fw = $o | Where-Object { $_ -like "${d}: would run install-firmware.ps1 *" } | Select-Object -First 1
               if ($d -eq $case[3]) {
-                if (-not $stage -or $stage -notlike '*SD\VID_02D0&PID_A9BF&FN_1*' -or $stage -like '*no DriverVer*') { $o | Out-Host; throw "$($case[0]) $($case[1]): $d plan: $stage" }
+                if (-not $stage -or $stage -notlike "*SD\VID_02D0&PID_$($case[4])&FN_1*" -or $stage -like '*no DriverVer*') { $o | Out-Host; throw "$($case[0]) $($case[1]): $d plan: $stage" }
                 if ($fw -notlike "*-Chip $($case[2]) *") { $o | Out-Host; throw "$($case[0]) $($case[1]): $d firmware step: $fw" }
               } elseif ($stage -or $fw) { $o | Out-Host; throw "$($case[0]) $($case[1]): $d planned" }
             }
@@ -354,6 +369,18 @@ jobs:
             if ($LASTEXITCODE -ne 0) { $o | Out-Host; throw "$($case[0]) plan for $($case[1]): exit $LASTEXITCODE" }
             $fw = @($o | Where-Object { $_ -like '*: would run install-firmware.ps1 *' })
             if ($fw.Count -ne 1 -or $fw[0] -notlike "$($case[2]): would run install-firmware.ps1 -Chip 43456 *") { $o | Out-Host; throw "$($case[0]) $($case[1]): firmware steps: $fw" }
+          }
+          # TaishanPi 1M USB 2.0 Type-A port: rkcp0d20-ehci from 24H2 (26100),
+          # named as skipped before it; no RK3576 driver on that board.
+          foreach ($case in @(@(26100, $true), @(22631, $false))) {
+            $o = & powershell -NoProfile -ExecutionPolicy Bypass -File pkg\rk3576-drivers\install-online.ps1 -Board tspi1m -Plan -Build $case[0]
+            if ($LASTEXITCODE -ne 0) { $o | Out-Host; throw "tspi1m plan for $($case[0]): exit $LASTEXITCODE" }
+            $stage = [bool]($o | Where-Object { $_ -like 'rkcp0d20-ehci: would stage *ACPI\RKCP0D20*' })
+            $skip = [bool]($o | Where-Object { $_ -like 'Skipped rkcp0d20-ehci*' })
+            if ($stage -ne $case[1] -or $skip -eq $case[1]) { $o | Out-Host; throw "tspi1m $($case[0]): rkcp0d20-ehci staged $stage, skipped $skip" }
+            foreach ($d in 'maliwddm', 'vdpu383', 'dwc_eqos', 'rk3xi2sbus') {
+              if ($o | Where-Object { $_ -like "${d}: would stage *" }) { $o | Out-Host; throw "tspi1m $($case[0]): $d planned" }
+            }
           }
           $o = & powershell -NoProfile -ExecutionPolicy Bypass -File pkg\rk3576-drivers\install-online.ps1 -Board nosuch -Plan
           if ($LASTEXITCODE -ne 2) { throw "an unknown board should exit 2, got $LASTEXITCODE" }

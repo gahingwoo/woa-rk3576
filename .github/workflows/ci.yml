@@ -1055,6 +1055,33 @@ jobs:
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File tools\woa-deploy\tests\size-check.ps1
           if ($LASTEXITCODE -ne 0) { throw 'size-check.ps1 failed' }
+      - name: TaishanPi 1M Wi-Fi and firmware step (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools\woa-deploy\tests\extras3566.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'extras3566.ps1 failed' }
+
+  deploy-firmware-43430:
+    name: firmware-43430.sh (shellcheck, pins match install-firmware.ps1, a real fetch)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck, pins, fetch twice
+        run: |
+          set -euo pipefail
+          shellcheck -S warning tools/woa-deploy/firmware-43430.sh
+          # Every SHA-256 the script pins is one install-firmware.ps1 pins.
+          for h in $(grep -oE "[0-9a-f]{64}" tools/woa-deploy/firmware-43430.sh); do
+            grep -qi "$h" drivers/net/bcmwlsdio/install-firmware.ps1 || { echo "::error::$h is not in install-firmware.ps1"; exit 1; }
+          done
+          [ "$(grep -cE "[0-9a-f]{64}" tools/woa-deploy/firmware-43430.sh)" = 4 ]
+          mkdir stick
+          bash tools/woa-deploy/firmware-43430.sh stick
+          ls -l stick/woa-firmware/brcm
+          [ "$(ls stick/woa-firmware/brcm | wc -l)" = 4 ]
+          # A second run keeps the files and downloads nothing.
+          bash tools/woa-deploy/firmware-43430.sh stick | tee second.txt
+          if grep -q '^Downloading' second.txt; then echo '::error::the second run downloaded'; exit 1; fi
 
   regress-linux:
     name: regression suite (shellcheck, regress.sh on made-up boards, dry runs under pwsh)

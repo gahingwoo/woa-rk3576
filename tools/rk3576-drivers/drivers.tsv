@@ -1,10 +1,13 @@
 # The RK3576 Windows driver package: which driver goes onto which board.
+# It also carries the JLCLab (LCKFB) TaishanPi 1M (RK3566), board id tspi1m.
 #
 # One line per driver folder of the package (drivers\<dir>). Columns, separated
 # by tabs or spaces:
 #   dir       the folder in the package, and the name the boards\ lists use
 #   default   boards it is installed on by default: "all", a comma list of
-#             board ids (tspi3m, cm5io, rock4d), or "-"
+#             board ids (tspi3m, cm5io, rock4d, tspi1m), or "-". "all" is
+#             the three RK3576 boards; the TaishanPi 1M (RK3566) is named
+#             where a driver is for it too ("all,tspi1m").
 #   optional  boards it is installed on only on request (install.cmd /optional,
 #             Maskrom Studio: never), or "-"
 #   from      where it comes from: woa (built from this repository by
@@ -26,29 +29,30 @@
 # a board gets only what can be on it.
 #
 # dir        default        optional  from   [os]   what
-dwcsdhc      all            -         woa    eMMC (dwcsdhc)
-dwcmshc      all            -         woa    SD card and SDIO (dwcmshc)
+dwcsdhc      all,tspi1m     -         woa    eMMC (dwcsdhc)
+dwcmshc      all,tspi1m     -         woa    SD card and SDIO (dwcmshc)
 rk3xnvme     cm5io,rock4d   -         woa    19041-21999  NVMe for Windows 10 (rk3xnvme; Windows 11 keeps stornvme)
-rk3xgpio     all            -         woa    GPIO
-rk3xi2c      all            -         woa    I2C
+rk3xgpio     all,tspi1m     -         woa    GPIO
+rk3xi2c      all,tspi1m     -         woa    I2C
 pl330dma     all            -         woa    DMA (PL330)
 dwc_eqos     all            -         woa    win11  Ethernet (GMAC)
 dwc_eqos10   all            -         woa    win10:dwc_eqos  Ethernet (GMAC), NetAdapterCx 2.0 build for Windows 10
 rk3xspi      all            -         woa    SPI
 vdpu383      all            -         woa    Video decoder (VDPU383)
-rk3xsaradc   all            -         woa    ADC keys and headphone detect (SARADC)
+rk3xsaradc   all,tspi1m     -         woa    ADC keys and headphone detect (SARADC)
 rk3xuart     all            -         woa    40-pin UART
 rk806pwrkey  cm5io,rock4d   -         woa    Power button (RK806)
-rkled        all            -         woa    Board LEDs
+rkled        all,tspi1m     -         woa    Board LEDs
 rkeeprom     rock4d         -         woa    HAT EEPROM (ROCK 4D)
 gt9271       tspi3m         -         woa    Touch screen (GT9271)
-bcm4345bt    tspi3m,cm5io   -         woa    Bluetooth (TaishanPi 3M BCM4345C5, CM5-IO BCM4362A2)
-bcmwlwdi     tspi3m,cm5io   -         woa    19041-21999  Wi-Fi for Windows 10 (BCM43456/BCM43752 SDIO, WDI)
-bcmwlwifi    tspi3m,cm5io   -         woa    22000-26099  Wi-Fi for Windows 11 up to 23H2 (BCM43456/BCM43752 SDIO, WiFiCx)
+bcm4345bt    tspi3m,cm5io,tspi1m -    woa    Bluetooth (TaishanPi 3M BCM4345C5, CM5-IO BCM4362A2, TaishanPi 1M BCM43430A1)
+bcmwlwdi     tspi3m,cm5io,tspi1m -    woa    19041-21999:bcmwlwifi  Wi-Fi for Windows 10 (BCM43456/BCM43752/BCM43430 SDIO, WDI)
+bcmwlwifi    tspi3m,cm5io,tspi1m -    woa    22000-  Wi-Fi for Windows 11 (BCM43456/BCM43752/BCM43430 SDIO, WiFiCx)
 rk3xi2sbus   all            -         woa    Audio: SAI bus
 csaudiork3x  all            -         woa    Audio: HDMI and codec endpoints
 es8323       all            -         woa    Audio: ES8388 codec
-rk3576-null  all            -         woa    No-driver devices (RK806, pin controller, RTC, UART2, PCIe DBI), named
+rk3576-null  all,tspi1m     -         woa    No-driver devices (RK806, pin controller, RTC, UART2, PCIe DBI), named
+rkcp0d20-ehci tspi1m       -         woa    26100-  USB 2.0 Type-A port of the TaishanPi 1M (EHCI, inbox usbehci, INF only)
 maliwddm     all            -         gpu    GPU (Mali-G52, maliwddm, with the D3D and OpenGL user-mode drivers)
 malivop      all            -         gpu    Display controller name (VOP2, null driver)
 rknpu        all            -         npu    NPU (rknpu)

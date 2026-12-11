@@ -20,18 +20,19 @@ rem build are installed: a Windows 10 build of a driver (dwc_eqos10) on
 rem Windows 10, its Windows 11 build (dwc_eqos) from 22000. boards\skipped.txt
 rem names what has no build for the target yet, and this says so.
 rem
-rem Wi-Fi (bcmwlwdi on Windows 10, bcmwlwifi on Windows 11 up to 23H2, in the
-rem selection; TaishanPi 3M and CM5-IO)
+rem Wi-Fi (bcmwlwdi on Windows 10, bcmwlwifi on Windows 11, in the
+rem selection; TaishanPi 3M, CM5-IO and TaishanPi 1M)
 rem needs Broadcom firmware this package cannot carry: install-firmware.ps1
 rem downloads it (pinned, SHA-256 checked) into the target's
-rem System32\drivers\brcm, -Chip 43456 or 43752. /online runs it from
+rem System32\drivers\brcm, -Chip 43456, 43752 or 43430. /online runs it from
 rem install-online.ps1; offline it runs here when PowerShell and a network
 rem are there (not in a plain WinPE), and otherwise says to run it after the
 rem first boot. Either way the drivers are installed. The same run fetches
 rem the module's Bluetooth patchram for bcm4345bt, so it also runs when only
 rem bcm4345bt is in the selection (Windows 11).
 rem
-rem <board> is tspi3m, cm5io or rock4d. boards\<board>.txt lists the driver
+rem <board> is tspi3m, cm5io, rock4d or tspi1m (TaishanPi 1M, RK3566).
+rem boards\<board>.txt lists the driver
 rem folders installed by default, boards\<board>-optional.txt the ones added
 rem with /optional (untested on that board). manifest.json says what each is.
 rem
@@ -117,6 +118,7 @@ exit /b 0
 set CHIP=
 if /i "%B%"=="tspi3m" set CHIP=43456
 if /i "%B%"=="cm5io" set CHIP=43752
+if /i "%B%"=="tspi1m" set CHIP=43430
 if "%CHIP%"=="" exit /b 0
 set FWLATER=after the first boot, from an administrator prompt with a network: powershell -ExecutionPolicy Bypass -File install-firmware.ps1 -Chip %CHIP% ^(then restart^)
 call :native_ps
@@ -190,5 +192,5 @@ exit /b %errorlevel%
 :usage
 echo Usage: install.cmd W:\ ^<board^> [/optional]
 echo        install.cmd /online ^<board^> [/optional]
-echo ^<board^>: tspi3m, cm5io or rock4d
+echo ^<board^>: tspi3m, cm5io, rock4d or tspi1m
 exit /b 2

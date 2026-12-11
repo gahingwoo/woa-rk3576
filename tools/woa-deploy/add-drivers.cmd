@@ -13,9 +13,14 @@ rem the two drivers the boot path needs: dwcsdhc (ours, the eMMC controller)
 rem and sdstor (inbox, the disk on it). Both must be 0, boot start.
 rem
 rem On the TaishanPi 1M (RK3566, eMMC HID RKCP6D40) only the RK3566 driver
-rem set is added, the same list deploy-windows.cmd uses.
+rem set is added, the same list deploy-windows.cmd uses, then its Wi-Fi,
+rem firmware and (with /branch-drivers) branch-driver step.
+rem
+rem Usage: add-drivers.cmd [/branch-drivers]
 rem ---------------------------------------------------------------------------
 setlocal enabledelayedexpansion
+set BRANCHARG=
+if /i "%~1"=="/branch-drivers" set BRANCHARG=/branch-drivers
 
 set DRIVERS=%~d0\woa-drivers
 set LOG=%~d0\woa-deploy\add-drivers.log
@@ -42,11 +47,18 @@ dism /English /Image:%WIN%\ /Add-Driver /Driver:"%DRIVERS%" /Recurse /ForceUnsig
 goto :drvdone
 :drv3566
 echo RK3566 >> "%LOG%"
-for %%n in (dwcsdhc dwcmshc rk3xgpio rk3xi2c rkled rk3xsaradc rk3576-null) do (
+for %%n in (dwcsdhc dwcmshc rk3xgpio rk3xi2c rkled rk3xsaradc rk3576-null bcm4345bt) do (
   if exist "%DRIVERS%\%%n\" (
     dism /English /Image:%WIN%\ /Add-Driver /Driver:"%DRIVERS%\%%n" /Recurse /ForceUnsigned >> "%LOG%" 2>&1 || goto :faillog
   )
 )
+rem The installed build, for the Wi-Fi step (bcmwlwifi is Windows 11 only).
+set BNUM=0
+reg load HKLM\WOASW %WIN%\Windows\System32\config\SOFTWARE >> "%LOG%" 2>&1 || goto :faillog
+for /f "tokens=3" %%v in ('reg query "HKLM\WOASW\Microsoft\Windows NT\CurrentVersion" /v CurrentBuildNumber ^| find "CurrentBuildNumber"') do set /a BNUM=%%v
+reg unload HKLM\WOASW >> "%LOG%" 2>&1
+echo build %BNUM% >> "%LOG%"
+call "%~dp0deploy-windows.cmd" /extras3566 %WIN% %BNUM% %BRANCHARG% || goto :faillog
 :drvdone
 
 reg load HKLM\WOASYS %WIN%\Windows\System32\config\SYSTEM >> "%LOG%" 2>&1 || goto :faillog

@@ -32,9 +32,15 @@ $dirs = @()
 # up to below 22000 (rk3xnvme: 19041-21999): their INFs start at that
 # build, so they are catalogued for 10_VB (19041) instead of 10_RS3.
 $win10Only = @()
-# Rows whose os column starts at 22000 or later (bcmwlwifi: 22000-26099):
-# their INFs start at Windows 11 21H2, catalogued for 10_CO and 10_NI.
+# Rows whose os column starts at 22000 or later (bcmwlwifi: 22000-):
+# their INFs start at Windows 11 21H2, catalogued for 10_CO and 10_NI, and
+# for 10_GE (24H2, 26100) too when the row has no upper bound (the TaishanPi
+# 1M runs 24H2).
 $win11Only = @()
+$win11Open = @()
+# Rows starting at 26100 or later (rkcp0d20-ehci: 26100-): INFs whose
+# models start at 24H2, catalogued for 10_GE only.
+$win24Only = @()
 foreach ($line in Get-Content -LiteralPath $Table) {
     $s = $line.Trim()
     if (-not $s -or $s.StartsWith('#')) { continue }
@@ -43,7 +49,11 @@ foreach ($line in Get-Content -LiteralPath $Table) {
     if ($f[3] -eq 'woa') {
         $dirs += $f[0]
         if ($f[4] -match '^(\d+)-(\d*)(:\S+)?\s' -and [int]$Matches[1] -ge 19041 -and [int]$Matches[1] -lt 22000) { $win10Only += $f[0] }
-        if ($f[4] -match '^(\d+)-(\d*)(:\S+)?\s' -and [int]$Matches[1] -ge 22000) { $win11Only += $f[0] }
+        if ($f[4] -match '^(\d+)-(\d*)(:\S+)?\s' -and [int]$Matches[1] -ge 26100) { $win24Only += $f[0] }
+        elseif ($f[4] -match '^(\d+)-(\d*)(:\S+)?\s' -and [int]$Matches[1] -ge 22000) {
+            $win11Only += $f[0]
+            if ($Matches[2] -eq '') { $win11Open += $f[0] }
+        }
     }
 }
 if (-not $dirs) { throw 'drivers.tsv names no woa driver' }
@@ -166,7 +176,7 @@ foreach ($d in $dirs) {
     # 10_RS3_ARM64 is build 16299, the floor of these INFs (as winpe.yml).
     # The null INF is catalogued for every ARM64 release up to 23H2 (10_NI),
     # as ci.yml's null-devices job does.
-    $os = if ($infOnly -contains $d) { '10_RS3_ARM64,10_RS4_ARM64,10_RS5_ARM64,10_19H1_ARM64,10_VB_ARM64,10_CO_ARM64,10_NI_ARM64' } elseif ($win10Only -contains $d) { '10_VB_ARM64' } elseif ($win11Only -contains $d) { '10_CO_ARM64,10_NI_ARM64' } else { '10_RS3_ARM64' }
+    $os = if ($win24Only -contains $d) { '10_GE_ARM64' } elseif ($win11Open -contains $d) { '10_CO_ARM64,10_NI_ARM64,10_GE_ARM64' } elseif ($infOnly -contains $d) { '10_RS3_ARM64,10_RS4_ARM64,10_RS5_ARM64,10_19H1_ARM64,10_VB_ARM64,10_CO_ARM64,10_NI_ARM64' } elseif ($win10Only -contains $d) { '10_VB_ARM64' } elseif ($win11Only -contains $d) { '10_CO_ARM64,10_NI_ARM64' } else { '10_RS3_ARM64' }
     & $i2c /driver:"$p" /os:$os
     if ($LASTEXITCODE) { throw "inf2cat failed for ${d}: $LASTEXITCODE" }
     $files = @(Get-ChildItem $p -File -Include *.cat, *.sys -Recurse | Select-Object -ExpandProperty FullName)
