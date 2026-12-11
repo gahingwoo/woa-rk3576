@@ -343,36 +343,35 @@ UpdateLinkState(_In_ DeviceContext const* context)
         break;
     }
 
-    NTSTATUS status;
-    if (context->cruSpeedClk != nullptr)
+    ACPI_EVAL_OUTPUT_BUFFER UNALIGNED* returnBufferPtr = nullptr;
+    ACPI_METHOD_ARGUMENT clockArg = {};
+    ACPI_METHOD_SET_ARGUMENT_INTEGER((&clockArg), clockVal);
+    NTSTATUS status = AcpiExecuteDsmFunction(
+        context->devicePdo,
+        &DsmGuid,
+        DsmSetTxClockRevision,
+        DsmSetTxClockIndex,
+        &clockArg,
+        sizeof(clockArg),
+        &returnBufferPtr);
+    if (returnBufferPtr != nullptr)
     {
-        // This SoC's firmware has no TX clock _DSM: the RGMII speed clock
-        // mux in the CRU, as mainline rk_set_clk_mac_speed sets it.
+        ExFreePoolWithTag(returnBufferPtr, ACPI_TAG_EVAL_OUTPUT_BUFFER);
+    }
+    if (!NT_SUCCESS(status) && context->cruSpeedClk != nullptr)
+    {
+        // A firmware with no TX clock _DSM, on a SoC whose table entry has
+        // the clock (RK3566): the RGMII speed clock mux in the CRU, as
+        // mainline rk_set_clk_mac_speed sets it.
         WRITE_REGISTER_ULONG(context->cruSpeedClk, RkEqosSpeedClkValue(context->soc, clockVal));
+        TraceWrite("UpdateLinkState-SetTxClock-cru", LEVEL_INFO,
+            TraceLoggingNTStatus(status, "dsmStatus"));
         status = STATUS_SUCCESS;
     }
-    else
+    if (!NT_SUCCESS(status))
     {
-        ACPI_EVAL_OUTPUT_BUFFER UNALIGNED* returnBufferPtr = nullptr;
-        ACPI_METHOD_ARGUMENT clockArg = {};
-        ACPI_METHOD_SET_ARGUMENT_INTEGER((&clockArg), clockVal);
-        status = AcpiExecuteDsmFunction(
-            context->devicePdo,
-            &DsmGuid,
-            DsmSetTxClockRevision,
-            DsmSetTxClockIndex,
-            &clockArg,
-            sizeof(clockArg),
-            &returnBufferPtr);
-        if (returnBufferPtr != nullptr)
-        {
-            ExFreePoolWithTag(returnBufferPtr, ACPI_TAG_EVAL_OUTPUT_BUFFER);
-        }
-        if (!NT_SUCCESS(status))
-        {
-            TraceWrite("UpdateLinkState-SetTxClock", LEVEL_WARNING,
-                TraceLoggingNTStatus(status));
-        }
+        TraceWrite("UpdateLinkState-SetTxClock", LEVEL_WARNING,
+            TraceLoggingNTStatus(status));
     }
 
     if (oldConfig.Value32 != newConfig.Value32)

@@ -8,11 +8,13 @@
  * function 1). Those entries are here so the SoC is named, and they carry
  * no GRF or CRU address. A GMAC that is in no entry is driven the same way.
  *
- * On RK3566 the firmware (edk2-rk356x) has no such _DSM, so the driver sets
- * the RGMII speed clock in the CRU itself, and, when the _DSD gives
- * "tx_delay" and "rx_delay", the RGMII delays in the GRF. The SoC is told
- * by the register base: the firmware gives this GMAC the same HID,
- * RKCP6543, on every SoC.
+ * On RK3566 the driver calls the same _DSM first. If the firmware has none
+ * (edk2-rk356x before the TaishanPi 1M Gmac1.asl), it sets the RGMII speed
+ * clock in the CRU itself, to the same values. When the _DSD gives
+ * "tx_delay" and "rx_delay", it also writes the RGMII delays to the GRF;
+ * without them the GRF stays as the firmware set it. The SoC is told by
+ * the register base: the firmware gives this GMAC the same HID, RKCP6543,
+ * on every SoC.
  *
  * Plain C with no headers, shared by the driver and tools/socidtest.
  *
@@ -48,8 +50,9 @@ typedef struct _RK_EQOS_SOC {
     unsigned int SnpsVerMax;
     unsigned long long GrfCon0Pa;       /* 0: the firmware sets the delays; else
                                            CON0 (delays), CON1 at +4 (mode) */
-    unsigned long long SpeedClkPa;      /* 0: the TX clock through the _DSM; else
-                                           the CRU mux of the RGMII speed clock */
+    unsigned long long SpeedClkPa;      /* 0: the TX clock through the _DSM only;
+                                           else also the CRU mux of the RGMII
+                                           speed clock, when the _DSM fails */
     unsigned int SpeedMuxShift;
     unsigned int SpeedMuxBits;
     unsigned int SpeedMux1000;          /* mux value for 1000, 100, 10 Mbit/s */
