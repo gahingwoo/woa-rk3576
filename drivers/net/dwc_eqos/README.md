@@ -18,6 +18,21 @@ following:
 
 There may be other requirements that are assumed but not checked.
 
+### RK3566 (GMAC1, RGMII)
+
+`rk_eqos_soc.h` names each GMAC by its HID (`RKCP6543` on every SoC) and
+register base. On RK3576 and RK3588 the driver writes nothing outside the
+controller: the firmware sets the RGMII delays, and the TX clock for each
+link speed through the `_DSM`. The RK3566 firmware has no such `_DSM`, so
+for its GMAC1 (0xFE010000) the driver:
+
+- sets the RGMII speed clock itself, in CRU `CLKSEL_CON(33)` [5:4]
+  (125 / 25 / 2.5 MHz, as mainline `clk-rk3568.c` and `dwmac-rk.c` do);
+- when the `_DSD` has `tx_delay` and `rx_delay` (0..0x7F, the Linux binding
+  names), writes them to SYS_GRF `GMAC1_CON0` and sets RGMII with both delay
+  lines on in `GMAC1_CON1`. Without them the GRF is left as the firmware
+  set it.
+
 ## ACPI Configuration
 
 This driver uses ACPI properties to configure the EQoS controller's DMA behavior:

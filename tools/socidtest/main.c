@@ -2,8 +2,8 @@
  * socidtest - host tests for the SoC identity tables of the drivers that
  * write outside their own registers (drivers/include/rk_soc.h,
  * drivers/sd/dwcsdhc/rk_emmc_soc.h, drivers/sd/dwcmshc/rk_mshc_soc.h,
- * drivers/adc/rk3xsaradc/saradc_soc.h), the same headers the drivers
- * compile.
+ * drivers/adc/rk3xsaradc/saradc_soc.h, drivers/net/dwc_eqos/rk_eqos_soc.h),
+ * the same headers the drivers compile.
  *
  * Two kinds of check:
  *   - RK3576 is unchanged: the table-driven clock select and phase values
@@ -28,6 +28,7 @@
 #include "../../drivers/sd/dwcsdhc/rk_emmc_soc.h"
 #include "../../drivers/sd/dwcmshc/rk_mshc_soc.h"
 #include "../../drivers/adc/rk3xsaradc/saradc_soc.h"
+#include "../../drivers/net/dwc_eqos/rk_eqos_soc.h"
 
 static int failures;
 static long checks;
@@ -418,6 +419,50 @@ static void TestSaradc(void)
     CHECK(SaradcSocFind("RKCP6ADC", 0x2AE00000ULL) == 0, "v1 HID at the v2 base");
 }
 
+/*
+ * dwc_eqos: RK3576 and RK3588 GMACs get no GRF or CRU address (the _DSM and
+ * the firmware do that, as before); the RK3566 GMAC1 gets mainline
+ * dwmac-rk.c rk3568_set_to_rgmii and clk-rk3568.c clk_gmac1_rgmii_speed.
+ */
+static void TestEqos(void)
+{
+    const RK_EQOS_SOC *e;
+    unsigned int i;
+
+    for (i = 0; i < RK_EQOS_SOC_COUNT; i++) {
+        e = &RkEqosSocTable[i];
+        CHECK(e->SnpsVerMin == 0x51 && e->SnpsVerMax == 0x52, "%s %u: SNPSVER 0x51..0x52", e->Hid, i);
+        if (e->Soc == RkSocRk3576 || e->Soc == RkSocRk3588) {
+            CHECK(e->GrfCon0Pa == 0 && e->SpeedClkPa == 0, "entry %u: nothing outside the GMAC", i);
+        } else if (e->Soc == RkSocRk3566) {
+            CHECK(InRange(e->GrfCon0Pa, 0xFDC60000ULL, 0x10000 - 8), "entry %u: SYS_GRF", i);
+            CHECK(InRange(e->SpeedClkPa, 0xFDD20000ULL, 0x1000), "entry %u: CRU", i);
+        } else {
+            CHECK(0, "GMAC entry %u: SoC with no range in this test", i);
+        }
+    }
+    CHECK(RkEqosSocFind("RKCP6543", 0x2A220000ULL)->Soc == RkSocRk3576, "RK3576 gmac0");
+    CHECK(RkEqosSocFind("RKCP6543", 0x2A230000ULL)->Soc == RkSocRk3576, "RK3576 gmac1");
+    CHECK(RkEqosSocFind("RKCP6543", 0x12345000ULL) == 0, "unknown base");
+
+    e = RkEqosSocFind("RKCP6543", 0xFE010000ULL);
+    CHECK(e && e->Soc == RkSocRk3566, "RK3566 gmac1");
+    if (e) {
+        CHECK(e->GrfCon0Pa == 0xFDC60000ULL + 0x388, "RK3568_GRF_GMAC1_CON0");
+        CHECK(e->SpeedClkPa == 0xFDD20000ULL + 0x100 + 4 * 33, "RK3568_CLKSEL_CON(33)");
+        /* clk_gmac1_rgmii_speed [5:4]: 0 clk_gmac1, 2 div50, 3 div5 */
+        CHECK(RkEqosSpeedClkValue(e, 1000) == 0x00300000u, "1000: 0x%08X", RkEqosSpeedClkValue(e, 1000));
+        CHECK(RkEqosSpeedClkValue(e, 100) == 0x00300030u, "100: 0x%08X", RkEqosSpeedClkValue(e, 100));
+        CHECK(RkEqosSpeedClkValue(e, 10) == 0x00300020u, "10: 0x%08X", RkEqosSpeedClkValue(e, 10));
+        CHECK(RkEqosSpeedClkValue(e, 0) == RkEqosSpeedClkValue(e, 1000), "unknown speed as 1000");
+    }
+    /* GRF_FIELD(14, 8, rx) | GRF_FIELD(6, 0, tx) */
+    CHECK(RkEqosGrfDelayValue(0x3C, 0x2F) == 0x7F7F2F3Cu, "delays 0x%08X", RkEqosGrfDelayValue(0x3C, 0x2F));
+    /* GRF_CLR_BIT(7) | wm16(1, GENMASK(6, 4)) | GRF_BIT(1) | GRF_BIT(0) */
+    CHECK(RK_EQOS_GRF_CON1_RGMII == ((1u << 23) | (0x70u << 16 | 0x10u) | 0x20002u | 0x10001u),
+          "CON1 0x%08X", RK_EQOS_GRF_CON1_RGMII);
+}
+
 /* Every address a table can make a driver map belongs to that SoC's CRU. */
 static void TestNoCrossSoc(void)
 {
@@ -464,6 +509,7 @@ int main(void)
     TestEmmc();
     TestMshc();
     TestSaradc();
+    TestEqos();
     TestNoCrossSoc();
 
     printf("%ld checks, %d failed\n", checks, failures);

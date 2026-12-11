@@ -19,6 +19,8 @@
 
 #include <acpiutil.hpp>
 #include <bcrypt.h>
+#include <rk_soc_km.h>
+#include "rk_eqos_soc.h"
 
 /*
 Lifecycle:
@@ -84,6 +86,19 @@ struct DeviceContext
     UINT8 permanentMacAddress[ETHERNET_LENGTH_OF_ADDRESS];
     UINT8 currentMacAddress[ETHERNET_LENGTH_OF_ADDRESS];
     DeviceConfig config;
+
+    // Which SoC (rk_eqos_soc.h), or nullptr for a GMAC in no entry, which is
+    // driven as on RK3576: TX clock through the _DSM, nothing outside the
+    // controller's registers. On SoCs whose entry says so: the CRU mux of the
+    // RGMII speed clock, and the GRF CON0/CON1 pair of this GMAC (mapped only
+    // when the _DSD gives the delays).
+    UINT64 regsPhysical;
+    RK_EQOS_SOC const* soc;
+    ULONG volatile* cruSpeedClk;
+    ULONG volatile* grfCon;
+    bool haveRgmiiDelays;
+    UINT32 rgmiiTxDelay;
+    UINT32 rgmiiRxDelay;
 
     // Mutable.
 
@@ -328,25 +343,36 @@ UpdateLinkState(_In_ DeviceContext const* context)
         break;
     }
 
-    ACPI_EVAL_OUTPUT_BUFFER UNALIGNED* returnBufferPtr = nullptr;
-    ACPI_METHOD_ARGUMENT clockArg = {};
-    ACPI_METHOD_SET_ARGUMENT_INTEGER((&clockArg), clockVal);
-    NTSTATUS status = AcpiExecuteDsmFunction(
-        context->devicePdo,
-        &DsmGuid,
-        DsmSetTxClockRevision,
-        DsmSetTxClockIndex,
-        &clockArg,
-        sizeof(clockArg),
-        &returnBufferPtr);
-    if (returnBufferPtr != nullptr)
+    NTSTATUS status;
+    if (context->cruSpeedClk != nullptr)
     {
-        ExFreePoolWithTag(returnBufferPtr, ACPI_TAG_EVAL_OUTPUT_BUFFER);
+        // This SoC's firmware has no TX clock _DSM: the RGMII speed clock
+        // mux in the CRU, as mainline rk_set_clk_mac_speed sets it.
+        WRITE_REGISTER_ULONG(context->cruSpeedClk, RkEqosSpeedClkValue(context->soc, clockVal));
+        status = STATUS_SUCCESS;
     }
-    if (!NT_SUCCESS(status))
+    else
     {
-        TraceWrite("UpdateLinkState-SetTxClock", LEVEL_WARNING,
-            TraceLoggingNTStatus(status));
+        ACPI_EVAL_OUTPUT_BUFFER UNALIGNED* returnBufferPtr = nullptr;
+        ACPI_METHOD_ARGUMENT clockArg = {};
+        ACPI_METHOD_SET_ARGUMENT_INTEGER((&clockArg), clockVal);
+        status = AcpiExecuteDsmFunction(
+            context->devicePdo,
+            &DsmGuid,
+            DsmSetTxClockRevision,
+            DsmSetTxClockIndex,
+            &clockArg,
+            sizeof(clockArg),
+            &returnBufferPtr);
+        if (returnBufferPtr != nullptr)
+        {
+            ExFreePoolWithTag(returnBufferPtr, ACPI_TAG_EVAL_OUTPUT_BUFFER);
+        }
+        if (!NT_SUCCESS(status))
+        {
+            TraceWrite("UpdateLinkState-SetTxClock", LEVEL_WARNING,
+                TraceLoggingNTStatus(status));
+        }
     }
 
     if (oldConfig.Value32 != newConfig.Value32)
@@ -1404,6 +1430,7 @@ DevicePrepareHardware(
                     }
 
                     context->perfCounterDeviceId = static_cast<UINT32>(descRaw->u.Memory.Start.QuadPart >> 4);
+                    context->regsPhysical = static_cast<UINT64>(desc->u.Memory.Start.QuadPart);
                 }
                 break;
 
@@ -1520,7 +1547,29 @@ DevicePrepareHardware(
             TraceLoggingBinary(context->permanentMacAddress, sizeof(context->permanentMacAddress), "PermanentAddr"),
             TraceLoggingBinary(context->currentMacAddress, sizeof(context->currentMacAddress), "CurrentAddr"));
 
-        if (version.RkVer < 0x51 || version.UserVer > 0x52)
+        // Which SoC (rk_eqos_soc.h): the HID and the register base. A GMAC
+        // in no entry is driven as before. The test used to compare UserVer
+        // with 0x52 by mistake; every GMAC this driver has met has UserVer
+        // 0x30, so the fixed test takes and refuses the same controllers.
+        {
+            WCHAR ids[RK_SOC_HWID_CHARS];
+            ULONG idChars;
+            int hid = -1;
+
+            if (NT_SUCCESS(RkSocQueryHardwareIds(WdfDeviceWdmGetPhysicalDevice(device), ids, &idChars)))
+            {
+                hid = RkSocMatchHid(reinterpret_cast<RK_SOC_WCHAR const*>(ids), idChars,
+                    RkEqosSocHids, static_cast<unsigned>(RK_EQOS_SOC_HID_COUNT));
+            }
+            context->soc = hid < 0 ? nullptr : RkEqosSocFind(RkEqosSocHids[hid], context->regsPhysical);
+            TraceWrite("DevicePrepareHardware-soc", LEVEL_INFO,
+                TraceLoggingHexInt64(context->regsPhysical, "base"),
+                TraceLoggingString(context->soc ? RkSocName(context->soc->Soc) : "no table entry", "soc"));
+        }
+
+        auto const snpsVerMin = context->soc ? context->soc->SnpsVerMin : RK_EQOS_SNPSVER_MIN;
+        auto const snpsVerMax = context->soc ? context->soc->SnpsVerMax : RK_EQOS_SNPSVER_MAX;
+        if (version.RkVer < snpsVerMin || version.RkVer > snpsVerMax)
         {
             TraceWrite("DevicePrepareHardware-RkVer-not-supported", LEVEL_ERROR,
                 TraceLoggingHexInt32(version.RkVer, "RkVer"));
@@ -1627,6 +1676,21 @@ DevicePrepareHardware(
             TraceWrite("AcpiParseDsdAsDeviceProperties-DSD-failed", LEVEL_WARNING,
                 TraceLoggingNTStatus(status));
             goto DeviceConfigDone;
+        }
+
+        // RK3566: the RGMII delays as the Linux binding names them. Read only
+        // for a SoC whose table entry has the GRF registers for them.
+        if (context->soc != nullptr && context->soc->GrfCon0Pa != 0)
+        {
+            UINT32 tx, rx;
+            if (NT_SUCCESS(AcpiDevicePropertiesQueryIntegerValue(properties, "tx_delay", &tx)) &&
+                NT_SUCCESS(AcpiDevicePropertiesQueryIntegerValue(properties, "rx_delay", &rx)) &&
+                tx <= 0x7F && rx <= 0x7F)
+            {
+                context->haveRgmiiDelays = true;
+                context->rgmiiTxDelay = tx;
+                context->rgmiiRxDelay = rx;
+            }
         }
 
         status = AcpiDevicePropertiesQueryIntegerValue(properties, "snps,pblx8", &valueI32);
@@ -1752,6 +1816,51 @@ DevicePrepareHardware(
             ExFreePoolWithTag(outputBuffer, ACPI_TAG_EVAL_OUTPUT_BUFFER);
             outputBuffer = nullptr;
         }
+    }
+
+    // SoC registers outside the controller (rk_eqos_soc.h). None on RK3576
+    // and RK3588, or for a GMAC in no entry.
+
+    if (context->soc != nullptr)
+    {
+        if (context->soc->SpeedClkPa != 0 && context->cruSpeedClk == nullptr)
+        {
+            PHYSICAL_ADDRESS pa;
+            pa.QuadPart = static_cast<LONGLONG>(context->soc->SpeedClkPa);
+            context->cruSpeedClk = static_cast<ULONG volatile*>(
+                MmMapIoSpaceEx(pa, sizeof(ULONG), PAGE_READWRITE | PAGE_NOCACHE));
+            if (context->cruSpeedClk == nullptr)
+            {
+                TraceWrite("MmMapIoSpaceEx-cru-failed", LEVEL_ERROR);
+                status = STATUS_INSUFFICIENT_RESOURCES;
+                goto Done;
+            }
+        }
+
+        if (context->haveRgmiiDelays && context->grfCon == nullptr)
+        {
+            PHYSICAL_ADDRESS pa;
+            pa.QuadPart = static_cast<LONGLONG>(context->soc->GrfCon0Pa);
+            context->grfCon = static_cast<ULONG volatile*>(
+                MmMapIoSpaceEx(pa, 2 * sizeof(ULONG), PAGE_READWRITE | PAGE_NOCACHE));
+            if (context->grfCon == nullptr)
+            {
+                TraceWrite("MmMapIoSpaceEx-grf-failed", LEVEL_ERROR);
+                status = STATUS_INSUFFICIENT_RESOURCES;
+                goto Done;
+            }
+
+            // mainline dwmac-rk.c rk3568_set_to_rgmii, and phy_intf_sel.
+            WRITE_REGISTER_ULONG(&context->grfCon[0],
+                RkEqosGrfDelayValue(context->rgmiiTxDelay, context->rgmiiRxDelay));
+            WRITE_REGISTER_ULONG(&context->grfCon[1], RK_EQOS_GRF_CON1_RGMII);
+        }
+
+        TraceWrite("DevicePrepareHardware-soc-registers", LEVEL_INFO,
+            TraceLoggingBoolean(context->cruSpeedClk != nullptr, "cruSpeedClk"),
+            TraceLoggingBoolean(context->haveRgmiiDelays, "rgmiiDelays"),
+            TraceLoggingUInt32(context->rgmiiTxDelay, "txDelay"),
+            TraceLoggingUInt32(context->rgmiiRxDelay, "rxDelay"));
     }
 
     // Create DMA enabler
@@ -2034,6 +2143,20 @@ DeviceReleaseHardware(
         MmUnmapIoSpace(context->regs, sizeof(*context->regs));
         context->regs = nullptr;
     }
+
+    if (context->cruSpeedClk != nullptr)
+    {
+        MmUnmapIoSpace(const_cast<ULONG*>(context->cruSpeedClk), sizeof(ULONG));
+        context->cruSpeedClk = nullptr;
+    }
+
+    if (context->grfCon != nullptr)
+    {
+        MmUnmapIoSpace(const_cast<ULONG*>(context->grfCon), 2 * sizeof(ULONG));
+        context->grfCon = nullptr;
+    }
+    context->soc = nullptr;
+    context->haveRgmiiDelays = false;
 
 #if DWC_EQOS_NETCX20
     RxPool20Free(&context->rxPool20);

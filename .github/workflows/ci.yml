@@ -275,7 +275,8 @@ jobs:
               -o socidtest-asan tools/socidtest/main.c
           # each header with no libc, and as C++ as the sdport miniports build it
           for h in drivers/include/rk_soc.h drivers/sd/dwcsdhc/rk_emmc_soc.h \
-                   drivers/sd/dwcmshc/rk_mshc_soc.h drivers/adc/rk3xsaradc/saradc_soc.h; do
+                   drivers/sd/dwcmshc/rk_mshc_soc.h drivers/adc/rk3xsaradc/saradc_soc.h \
+                   drivers/net/dwc_eqos/rk_eqos_soc.h; do
             printf '#include "%s"\n' "$h" > inc.c
             gcc -std=c99 -ffreestanding -nostdinc -Wall -Wextra -Werror -pedantic -I. -c inc.c -o /dev/null
             g++ -std=c++14 -Wall -Wextra -Werror -I. -x c++ -c inc.c -o /dev/null
