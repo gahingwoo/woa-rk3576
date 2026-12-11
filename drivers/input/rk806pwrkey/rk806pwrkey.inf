@@ -1,5 +1,6 @@
 ;
-; rk806pwrkey.inf - the RK806 PMIC's power key as the Windows power button
+; rk806pwrkey.inf - the RK806 or RK809 PMIC's power key as the Windows power
+; button
 ;
 ; Target: Windows on ARM64. Binds ACPI\RKCP806B, \_SB.I2C1.PWRK, which
 ; edk2-rk3576 publishes only with the setup option "Power button (RK806)" on
@@ -8,7 +9,11 @@
 ; press as HID System Control "System Power Down"; vhf.sys, the in-box
 ; Virtual HID Framework, is its lower filter.
 ;
-; A firmware without \_SB.I2C1.PWRK publishes nothing for this INF to bind,
+; Also binds ACPI\RKCP0819, \_SB.I2C0.PWRK, the RK809 on RK3566 boards
+; (JLCLab TaishanPi 1M, edk2-rk356x): the same driver, which tells the PMIC by
+; its HID and uses the RK809's interrupt registers.
+;
+; A firmware without \_SB.I2C1.PWRK or \_SB.I2C0.PWRK publishes nothing for this INF to bind,
 ; so installing it there changes nothing.
 ;
 ; Copyright (c) 2026 Ga Hing Woo <gahing@gahingwoo.com>
@@ -38,6 +43,7 @@ rk806pwrkey.sys = 1
 
 [Standard.NTARM64.10.0...16299]
 %PWRK.DeviceDesc% = PWRK_Inst,ACPI\RKCP806B
+%PWRK809.DeviceDesc% = PWRK_Inst,ACPI\RKCP0819
 
 [PWRK_Inst.NT]
 CopyFiles = PWRK_CopyFiles
@@ -72,4 +78,5 @@ KmdfLibraryVersion = 1.31
 ProviderName       = "woa-rk3576"
 DiskName           = "RK806 Power Key Installation Disk"
 PWRK.DeviceDesc    = "Rockchip RK806 power key"
+PWRK809.DeviceDesc = "Rockchip RK809 power key"
 PWRK.SvcDesc       = "Rockchip RK806 Power Key Driver"

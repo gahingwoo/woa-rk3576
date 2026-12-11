@@ -1,5 +1,5 @@
 /*
- * driver.c - the RK806 power key as the Windows power button
+ * driver.c - the RK806 or RK809 power key as the Windows power button
  *
  * A KMDF function driver for ACPI\RKCP806B (\_SB.I2C1.PWRK, edk2-rk3576
  * PwrKey.asl, setup option "Power button (RK806)") with vhf.sys as its lower
@@ -26,6 +26,14 @@
  * ExitBootServices (Rk806I2cPowerOffDxe); they are set again here because
  * the driver can start after a PMIC that has been reset since.
  *
+ * RK809 (RK3566 boards, ACPI\RKCP0819, \_SB.I2C0.PWRK; the RK817 register
+ * map in rk808.h, rk8xx-core.c rk817_irq_chip and rk817_pre_init_reg):
+ *   0xF8 INT_STS0   bit 0 PWRON_FALL, bit 1 PWRON_RISE, as on the RK806
+ *   0xF9 INT_MSK0, 0xFA INT_STS1, 0xFB INT_MSK1, 0xFC INT_STS2, 0xFD INT_MSK2
+ *   0xFE GPIO_INT_CFG  bit 1: INT polarity, 0 = active low
+ * Same sequence, three status/mask pairs instead of two. The HID says which
+ * PMIC it is; the RK806 sequence is unchanged.
+ *
  * Written from the register description above and the Microsoft VHF, SPB
  * and GpioClx documentation. No code is taken from the Linux drivers.
  *
@@ -39,6 +47,7 @@
 #include <reshub.h>
 #include <spb.h>
 #include <vhf.h>
+#include "../../include/rk_soc_km.h"
 
 #define PK_POOL_TAG             'K68R'
 #define PK_I2C_TIMEOUT_MS       100
@@ -52,6 +61,40 @@
 #define RK806_PWRON_FALL        0x01
 #define RK806_PWRON_RISE        0x02
 
+#define RK809_INT_STS0          0xF8
+#define RK809_INT_MSK0          0xF9
+#define RK809_INT_STS1          0xFA
+#define RK809_INT_MSK1          0xFB
+#define RK809_INT_STS2          0xFC
+#define RK809_INT_MSK2          0xFD
+#define RK809_GPIO_INT_CFG      0xFE
+
+#define PK_MAX_INT_REGS         3
+
+/*
+ * One PMIC's interrupt registers. In both, INT_STS0 bits 0 and 1 are
+ * PWRON_FALL and PWRON_RISE, and bit 1 of the config register is the INT
+ * polarity (1 = active high).
+ */
+typedef struct _PK_PMIC {
+    const char *Hid;
+    const char *Name;
+    UCHAR       IntConfig;
+    ULONG       IntRegs;
+    UCHAR       Sts[PK_MAX_INT_REGS];
+    UCHAR       Msk[PK_MAX_INT_REGS];
+} PK_PMIC;
+
+static const PK_PMIC PkPmics[] = {
+    { "RKCP806B", "RK806", RK806_GPIO_INT_CONFIG, 2,
+      { RK806_INT_STS0, RK806_INT_STS1 }, { RK806_INT_MSK0, RK806_INT_MSK1 } },
+    { "RKCP0819", "RK809", RK809_GPIO_INT_CFG, 3,
+      { RK809_INT_STS0, RK809_INT_STS1, RK809_INT_STS2 },
+      { RK809_INT_MSK0, RK809_INT_MSK1, RK809_INT_MSK2 } },
+};
+
+static const char *const PkPmicHids[] = { "RKCP806B", "RKCP0819" };
+
 #define PK_REPORT_ID            1
 
 #define PK_LOG(fmt, ...) \
@@ -59,6 +102,7 @@
 
 typedef struct _PK_CONTEXT {
     WDFDEVICE       Device;
+    const PK_PMIC  *Pmic;           /* from the HID, set in DeviceAdd */
     WDFIOTARGET     SpbTarget;
     LARGE_INTEGER   SpbConnectionId;
     BOOLEAN         HaveSpb;
@@ -214,22 +258,27 @@ PkConfigurePmic(
     _In_ PPK_CONTEXT Ctx
     )
 {
+    const PK_PMIC *pmic = Ctx->Pmic;
     UCHAR config;
     NTSTATUS status;
+    ULONG i;
 
-    status = PkRead(Ctx, RK806_GPIO_INT_CONFIG, &config);
+    status = PkRead(Ctx, pmic->IntConfig, &config);
     if (!NT_SUCCESS(status)) {
-        PK_LOG("the RK806 does not answer at the I2C address in _CRS (0x%08X)", status);
+        PK_LOG("the %s does not answer at the I2C address in _CRS (0x%08X)", pmic->Name, status);
         return status;
     }
     if (config & RK806_INT_POL_H) {
-        (void)PkWrite(Ctx, RK806_GPIO_INT_CONFIG, (UCHAR)(config & ~RK806_INT_POL_H));
+        (void)PkWrite(Ctx, pmic->IntConfig, (UCHAR)(config & ~RK806_INT_POL_H));
     }
-    (void)PkWrite(Ctx, RK806_INT_MSK0, (UCHAR)~(RK806_PWRON_FALL | RK806_PWRON_RISE));
-    (void)PkWrite(Ctx, RK806_INT_MSK1, 0xFF);
-    (void)PkWrite(Ctx, RK806_INT_STS0, 0xFF);
-    status = PkWrite(Ctx, RK806_INT_STS1, 0xFF);
-    PK_LOG("RK806 interrupt set up (GPIO_INT_CONFIG was 0x%02X): 0x%08X", config, status);
+    (void)PkWrite(Ctx, pmic->Msk[0], (UCHAR)~(RK806_PWRON_FALL | RK806_PWRON_RISE));
+    for (i = 1; i < pmic->IntRegs; i++) {
+        (void)PkWrite(Ctx, pmic->Msk[i], 0xFF);
+    }
+    for (i = 0; i < pmic->IntRegs; i++) {
+        status = PkWrite(Ctx, pmic->Sts[i], 0xFF);
+    }
+    PK_LOG("%s interrupt set up (GPIO_INT_CONFIG was 0x%02X): 0x%08X", pmic->Name, config, status);
     return status;
 }
 
@@ -240,24 +289,32 @@ PkEvtInterruptIsr(
     )
 {
     PPK_CONTEXT ctx = PkGetContext(WdfInterruptGetDevice(Interrupt));
-    UCHAR sts0 = 0, sts1 = 0;
+    const PK_PMIC *pmic = ctx->Pmic;
+    UCHAR sts[PK_MAX_INT_REGS] = { 0 };
+    UCHAR sts0;
     NTSTATUS status;
     LARGE_INTEGER backoff;
+    ULONG i;
 
     UNREFERENCED_PARAMETER(MessageID);
 
     /* Passive-level ISR (PassiveHandling): I2C can be done here. */
-    status = PkRead(ctx, RK806_INT_STS0, &sts0);
+    status = PkRead(ctx, pmic->Sts[0], &sts[0]);
     if (NT_SUCCESS(status)) {
-        (void)PkRead(ctx, RK806_INT_STS1, &sts1);
-        /* Write back what was set: clears it, and releases the INT line. */
-        if (sts0 != 0) {
-            status = PkWrite(ctx, RK806_INT_STS0, sts0);
+        for (i = 1; i < pmic->IntRegs; i++) {
+            (void)PkRead(ctx, pmic->Sts[i], &sts[i]);
         }
-        if (sts1 != 0) {
-            (void)PkWrite(ctx, RK806_INT_STS1, sts1);
+        /* Write back what was set: clears it, and releases the INT line. */
+        if (sts[0] != 0) {
+            status = PkWrite(ctx, pmic->Sts[0], sts[0]);
+        }
+        for (i = 1; i < pmic->IntRegs; i++) {
+            if (sts[i] != 0) {
+                (void)PkWrite(ctx, pmic->Sts[i], sts[i]);
+            }
         }
     }
+    sts0 = sts[0];
 
     if (!NT_SUCCESS(status)) {
         /*
@@ -467,6 +524,26 @@ PkEvtDeviceAdd(
 
     ctx = PkGetContext(device);
     ctx->Device = device;
+
+    /* Which PMIC: the HID (RKCP806B RK806, RKCP0819 RK809). */
+    {
+        WCHAR ids[RK_SOC_HWID_CHARS];
+        ULONG chars;
+        int hid = -1;
+
+        if (NT_SUCCESS(RkSocQueryHardwareIds(WdfDeviceWdmGetPhysicalDevice(device), ids, &chars))) {
+            hid = RkSocMatchHid((const RK_SOC_WCHAR *)ids, chars, PkPmicHids,
+                                (unsigned int)RTL_NUMBER_OF(PkPmicHids));
+        }
+        if (hid < 0) {
+            RkSocLogRefusal(WdfDeviceWdmGetDeviceObject(device), STATUS_NOT_SUPPORTED,
+                            L"rk806pwrkey: not started: the hardware ID names no PMIC this "
+                            L"driver knows (RKCP806B RK806, RKCP0819 RK809)");
+            return STATUS_NOT_SUPPORTED;
+        }
+        ctx->Pmic = &PkPmics[hid];
+        PK_LOG("%s power key (%s)", ctx->Pmic->Name, ctx->Pmic->Hid);
+    }
 
     VHF_CONFIG_INIT(&vcfg, WdfDeviceWdmGetDeviceObject(device),
                     (USHORT)sizeof(PkReportDescriptor), (PUCHAR)PkReportDescriptor);
