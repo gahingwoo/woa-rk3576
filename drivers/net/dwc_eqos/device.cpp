@@ -1578,10 +1578,11 @@ DevicePrepareHardware(
 
         if (!context->feature0.SaVlanIns)
         {
-            // Could adapt at runtime if needed, but assume it's present for now.
-            TraceWrite("DevicePrepareHardware-SaVlanIns-required", LEVEL_ERROR);
-            status = STATUS_DEVICE_CONFIGURATION_ERROR;
-            goto Done;
+            // The RK3566/RK3568 GMAC is built without SA/VLAN insertion
+            // (MAC_HW_Feature0 0x160171E7 on a TaishanPi 1M). Run without
+            // 802.1Q offload and without a configured VLAN ID instead of
+            // refusing the device.
+            TraceWrite("DevicePrepareHardware-SaVlanIns-absent", LEVEL_WARNING);
         }
 
         if (!context->feature0.TxChecksumOffload)
@@ -1625,7 +1626,8 @@ DevicePrepareHardware(
             jumboPacketConfiguration < JumboPacketMin ? JumboPacketMin
             : jumboPacketConfiguration > JumboPacketMax ? JumboPacketMax
             : jumboPacketConfiguration);
-        context->config.vlanId = static_cast<UINT16>(vlanIdConfiguration <= 0xFFF ? vlanIdConfiguration : 0u);
+        context->config.vlanId = static_cast<UINT16>(
+            context->feature0.SaVlanIns && vlanIdConfiguration <= 0xFFF ? vlanIdConfiguration : 0u);
 
         switch (flowControlConfiguration)
         {
@@ -2025,11 +2027,14 @@ DevicePrepareHardware(
             AdapterOffloadSetRxChecksum);
         NetAdapterOffloadSetRxChecksumCapabilities(context->adapter, &rxChecksumCaps);
 
-        NET_ADAPTER_OFFLOAD_IEEE8021Q_TAG_CAPABILITIES ieee8021qCaps;
-        NET_ADAPTER_OFFLOAD_IEEE8021Q_TAG_CAPABILITIES_INIT(&ieee8021qCaps,
-            NetAdapterOffloadIeee8021PriorityTaggingFlag |
-            NetAdapterOffloadIeee8021VlanTaggingFlag);
-        NetAdapterOffloadSetIeee8021qTagCapabilities(context->adapter, &ieee8021qCaps);
+        if (context->feature0.SaVlanIns)
+        {
+            NET_ADAPTER_OFFLOAD_IEEE8021Q_TAG_CAPABILITIES ieee8021qCaps;
+            NET_ADAPTER_OFFLOAD_IEEE8021Q_TAG_CAPABILITIES_INIT(&ieee8021qCaps,
+                NetAdapterOffloadIeee8021PriorityTaggingFlag |
+                NetAdapterOffloadIeee8021VlanTaggingFlag);
+            NetAdapterOffloadSetIeee8021qTagCapabilities(context->adapter, &ieee8021qCaps);
+        }
 
         NET_ADAPTER_OFFLOAD_GSO_CAPABILITIES gsoCaps;
         NET_ADAPTER_OFFLOAD_GSO_CAPABILITIES_INIT(&gsoCaps,

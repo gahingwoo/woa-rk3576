@@ -12,7 +12,7 @@ probably work on other EQoS-based SoCs. The driver specifically checks for the
 following:
 
 - `GMAC_MAC_Version.RKVER` must be 0x51 or 0x52 (other values untested).
-- `GMAC_MAC_HW_Feature0.SAVLANINS` must be enabled (require VLAN insertion support).
+- `GMAC_MAC_HW_Feature0.SAVLANINS` is optional: without it (RK3566/RK3568) the driver offers no 802.1Q offload and ignores the VLAN ID setting.
 - `GMAC_MAC_HW_Feature0.RXCOESEL` and `TXCOESEL` must be enabled (require checksum offload support).
 - `GMAC_MAC_HW_Feature1.TSOEN` must be enabled (require TCP/UDP segmentation offload support).
 
