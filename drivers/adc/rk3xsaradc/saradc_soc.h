@@ -17,6 +17,8 @@
  *
  *   RK3576  RKCP0ADC  0x2AE00000  v2  (edk2-rk3576 Saradc.asl)
  *   RK3566  RKCP6ADC  0xFE720000  v1  (edk2-rk356x Saradc.asl)
+ *   RK3588  RKCP0ADC  0xFEC10000  v2  (TaishanPi 4M edk2-rk3588 Saradc.asl;
+ *           the same HID as RK3576, told apart by the base)
  *
  * Plain C with no headers, shared by the driver and tools/socidtest.
  *
@@ -47,6 +49,7 @@ typedef struct _SARADC_SOC {
 static const SARADC_SOC SaradcSocTable[] = {
     { "RKCP0ADC", RkSocRk3576, 0x2AE00000ULL, SaradcLayoutV2, 12, 8, 0x140 },
     { "RKCP6ADC", RkSocRk3566, 0xFE720000ULL, SaradcLayoutV1, 10, 8, 0x10 },
+    { "RKCP0ADC", RkSocRk3588, 0xFEC10000ULL, SaradcLayoutV2, 12, 8, 0x140 },
 };
 
 #define SARADC_SOC_COUNT    (sizeof(SaradcSocTable) / sizeof(SaradcSocTable[0]))

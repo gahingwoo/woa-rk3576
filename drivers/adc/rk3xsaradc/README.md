@@ -3,7 +3,9 @@
 KMDF driver for the RK3576 successive-approximation ADC (8 channels, 12 bits,
 1.8 V reference) at `0x2AE00000`. It binds `ACPI\RKCP0ADC`, which
 edk2-rk3576 declares as `\_SB.ADC0` (`Silicon/Rockchip/RK3576/AcpiTables/Saradc.asl`)
-on boards whose DSDT says what is wired to the ADC.
+on boards whose DSDT says what is wired to the ADC. The RK3588 SARADC at
+`0xFEC10000` has the same layout and HID (TaishanPi 4M firmware, local branch
+`tspi4m-woa-fw`, not board-tested): the Recovery key as the power button.
 
 Status: CI only (builds, host unit test); not run on a board yet. See the
 board test plan below.

@@ -17,9 +17,9 @@
  *   - The RK3576 and RK3566 entries are, field for field, the ones the
  *     tables had before RK3588 was added (git 1f5da3d), at the same index.
  *   - RK3588 (edk2-rk3588 as the TaishanPi 4M uses it) gets what mainline
- *     clk-rk3588.c and its Emmc.asl _DSM say for the eMMC; its SD slot,
- *     its SARADC and its I2S controllers (RKCP3003, rk3xspi's HID on
- *     RK3576) are refused.
+ *     clk-rk3588.c and its Emmc.asl _DSM say for the eMMC, and its SARADC
+ *     (RKCP0ADC at 0xFEC10000, v2 like RK3576); its SD slot and its I2S
+ *     controllers (RKCP3003, rk3xspi's HID on RK3576) are refused.
  *
  *   socidtest        exit 0 if every check passes
  *
@@ -473,8 +473,8 @@ static void TestEarlierEntriesUnchanged(void)
 /*
  * What edk2-rk3588 publishes on the TaishanPi 4M and these drivers must not
  * take: the SD slot (worproject's dwcmshc drives it through the SiP
- * service), the SDIO controller, the SARADC (not in the DSDT; its v2 layout
- * would need its own entry) and the two I2S controllers it calls RKCP3003.
+ * service), the SDIO controller and the two I2S controllers it calls
+ * RKCP3003. Its SARADC is taken (TestSaradc).
  */
 static void TestRk3588Refused(void)
 {
@@ -485,8 +485,7 @@ static void TestRk3588Refused(void)
     for (i = 0; i < RK_MSHC_SOC_COUNT; i++) {
         CHECK(RkMshcSocTable[i].Soc != RkSocRk3588, "no RK3588 MSHC entry");
     }
-    CHECK(SaradcSocFind("RKCP0ADC", 0xFEC10000ULL) == 0 &&
-          SaradcSocFind("RKCP6ADC", 0xFEC10000ULL) == 0, "RK3588 SARADC base refused");
+    CHECK(SaradcSocFind("RKCP6ADC", 0xFEC10000ULL) == 0, "RK3566 HID at the RK3588 SARADC base");
     CHECK(SpiSocFind("RKCP3003", 0xFE470000ULL) == 0, "RK3588 I2S0 refused by rk3xspi");
     CHECK(SpiSocFind("RKCP3003", 0xFE480000ULL) == 0, "RK3588 I2S1 refused by rk3xspi");
     CHECK(SpiSocFind("RKCP3003", 0xFEB00000ULL) == 0, "RK3588 SPI0 not claimed either");
@@ -602,6 +601,13 @@ static void TestSaradc(void)
           b->RegsMin <= 0x100, "RK3566 SARADC v1, 10 bits, fits its 0x100 window");
     CHECK(SaradcSocFind("RKCP0ADC", 0xFE720000ULL) == 0, "v2 HID at the v1 base");
     CHECK(SaradcSocFind("RKCP6ADC", 0x2AE00000ULL) == 0, "v1 HID at the v2 base");
+    {
+        const SARADC_SOC *c = SaradcSocFind("RKCP0ADC", 0xFEC10000ULL);
+        /* rk3588-base.dtsi adc@fec10000, rockchip_saradc.c rk3588_saradc_data */
+        CHECK(c && c->Soc == RkSocRk3588 && c->Layout == SaradcLayoutV2 && c->Bits == 12 &&
+              c->Channels == 8 && c->RegsMin == 0x140, "RK3588 SARADC v2, 12 bits, 8 channels");
+        CHECK(SaradcSocFind("RKCP0ADC", 0xFEC00000ULL) == 0, "RK3588 TSADC base is not the SARADC");
+    }
 }
 
 /* Every address a table can make a driver map belongs to that SoC's CRU. */

@@ -4,7 +4,9 @@
 ; Target: Windows on ARM64. Binds ACPI\RKCP0ADC, the RK3576 SARADC at
 ; 0x2AE00000 that edk2-rk3576 declares as \_SB.ADC0 with what each board
 ; wires to it in _DSD, and ACPI\RKCP6ADC, the RK3566 one at 0xFE720000
-; (edk2-rk356x, older "v1" register layout). The driver reads the converter's own registers only (never the CRU);
+; (edk2-rk356x, older "v1" register layout). On RK3588 (TaishanPi 4M) the
+; firmware gives its SARADC at 0xFEC10000 the same RKCP0ADC; the driver tells
+; the two apart by the base. The driver reads the converter's own registers only (never the CRU);
 ; vhf.sys, the in-box Virtual HID Framework, is its lower filter and
 ; enumerates the HID buttons child when the firmware describes keys.
 ;
