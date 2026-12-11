@@ -1,0 +1,52 @@
+;
+; rkcp0d20-ehci.inf - the USB 2.0 EHCI host that the firmware publishes as
+; ACPI\RKCP0D20 (TaishanPi 1M USB 2.0 Type-A port), on Windows 11 24H2
+; (26100) and later, with the inbox usbehci.
+;
+; RK35xx EHCI descriptors are in uncached memory, where usbehci's interlocked
+; operations fault (WHEA 0x124). From 26100 the inbox usbehci skips them when
+; the device has NoInterlockedOpOnCommonBuffers=1, which is all this INF adds
+; to the inbox usbport.inf EHCI install. No binaries. Before 26100 this INF
+; does not apply; worproject's usbehci_nointerlocked is needed there and this
+; repository does not ship it (docs/INSTALL.md).
+;
+; RK3576 firmware publishes RKCP0D20 too, but RK3576 cannot run 26100.
+;
+; Copyright (c) 2026 Ga Hing Woo <gahing@gahingwoo.com>
+; SPDX-License-Identifier: GPL-2.0-only
+;
+[Version]
+Signature   = "$Windows NT$"
+Class       = USB
+ClassGuid   = {36fc9e60-c465-11cf-8056-444553540000}
+Provider    = %Provider%
+DriverVer   = 12/11/2026,1.0.0.0
+CatalogFile = rkcp0d20-ehci.cat
+PnpLockdown = 1
+
+[ControlFlags]
+ExcludeFromSelect = *
+
+[Manufacturer]
+%Provider% = RkEhci, NTARM64.10.0...26100
+
+[RkEhci.NTARM64.10.0...26100]
+%RKCP0D20.DeviceDesc% = RkEhci_Inst, ACPI\RKCP0D20
+
+[RkEhci_Inst.NT]
+Include = usbport.inf
+Needs   = EHCI_SOC.Dev.NT
+
+[RkEhci_Inst.NT.Services]
+Include = usbport.inf
+Needs   = EHCI.Dev.NT.Services
+
+[RkEhci_Inst.NT.HW]
+AddReg = RkEhci_HW_AddReg
+
+[RkEhci_HW_AddReg]
+HKR,, NoInterlockedOpOnCommonBuffers, 0x00010001, 1
+
+[Strings]
+Provider            = "woa-rk3576"
+RKCP0D20.DeviceDesc = "Rockchip USB 2.0 Enhanced Host Controller"

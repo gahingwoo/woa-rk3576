@@ -962,6 +962,67 @@ jobs:
           path: ${{ env.NULLPKG }}
           if-no-files-found: error
 
+  rkcp0d20-ehci:
+    name: rkcp0d20-ehci.inf (24H2 EHCI, INF-only, test-signed)
+    # INF-only, like rk3576-null: infverif /v, a run-numbered DriverVer, a
+    # catalog for 26100 (10_GE), a test signature.
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate, stamp, catalog, sign, verify
+        shell: pwsh
+        run: |
+          $kits = 'C:\Program Files (x86)\Windows Kits\10'
+          $st   = Join-Path $kits "bin\$env:WDK_VERSION\x86\signtool.exe"
+          $i2c  = Join-Path $kits "bin\$env:WDK_VERSION\x86\inf2cat.exe"
+          $iv   = (Get-ChildItem $kits -Recurse -Filter infverif.exe -ErrorAction SilentlyContinue |
+                     Where-Object { $_.FullName -match 'x64' } | Select-Object -First 1).FullName
+          if (-not $iv) { throw 'infverif.exe not found' }
+          $pkg = Join-Path $env:RUNNER_TEMP 'rkcp0d20-ehci'
+          New-Item -ItemType Directory -Force -Path $pkg | Out-Null
+          Copy-Item drivers\usb\rkcp0d20-ehci\* $pkg
+          $inf = Join-Path $pkg 'rkcp0d20-ehci.inf'
+          $dv = 'DriverVer   = {0},1.0.{1}.{2}' -f (Get-Date -Format 'MM/dd/yyyy'), $env:GITHUB_RUN_NUMBER, $env:GITHUB_RUN_ATTEMPT
+          (Get-Content $inf) -replace '^DriverVer\s*=.*$', $dv | Set-Content -Encoding ascii $inf
+          & $iv /v $inf
+          if ($LASTEXITCODE) { throw "infverif /v failed: $LASTEXITCODE" }
+          $pw = [guid]::NewGuid().ToString()
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=woa-rk3576 rkcp0d20-ehci test signing' `
+                    -CertStoreLocation Cert:\CurrentUser\My -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(5)
+          $pfx = Join-Path $env:RUNNER_TEMP 'e.pfx'
+          Export-PfxCertificate -Cert $cert -FilePath $pfx -Password (ConvertTo-SecureString $pw -Force -AsPlainText) | Out-Null
+          Export-Certificate -Cert $cert -FilePath (Join-Path $pkg 'rkcp0d20-ehci-test.cer') | Out-Null
+          & $i2c /driver:"$pkg" /os:10_GE_ARM64 /verbose
+          if ($LASTEXITCODE) { throw "inf2cat failed: $LASTEXITCODE" }
+          $cat = Join-Path $pkg 'rkcp0d20-ehci.cat'
+          & $st sign /fd sha256 /f $pfx /p $pw $cat
+          if ($LASTEXITCODE) { throw "signtool failed: $LASTEXITCODE" }
+          Remove-Item $pfx
+          certutil -f -addstore Root (Join-Path $pkg 'rkcp0d20-ehci-test.cer') | Out-Null
+          & $st verify /pa /q /c $cat $inf
+          if ($LASTEXITCODE) { throw 'the INF is not in the catalog, or the catalog does not verify' }
+          certutil -delstore Root $cert.Thumbprint | Out-Null
+          $global:LASTEXITCODE = 0
+          Get-ChildItem $pkg | Format-Table Name, Length | Out-Host
+          "EHCIPKG=$pkg" >> $env:GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rkcp0d20-ehci-arm64
+          path: ${{ env.EHCIPKG }}
+          if-no-files-found: error
+
+  ehci-3rdparty-ps1:
+    name: ehci-3rdparty.ps1 parses (no download)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Script parses in Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $tok = $null; $err = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path tools\woa-deploy\ehci-3rdparty.ps1), [ref]$tok, [ref]$err)
+          if ($err) { $err | Out-Host; throw 'ehci-3rdparty.ps1 does not parse' }
+
   deploy-size:
     name: deploy-windows.cmd eMMC size decision (cmd.exe)
     # The size check of tools/woa-deploy/deploy-windows.cmd on made-up byte
