@@ -30,7 +30,7 @@ is written back (mainline Linux `rk808.h`, `rk8xx-core.c`,
 
 ### RK809 (RK3566 boards)
 
-The same driver binds `ACPI\RKCP0819` (`\_SB.I2C0.PWRK`), the RK809 power
+The same driver binds `ACPI\RKCP809B` (`\_SB.I2C0.PWRK`), the RK809 power
 key on RK3566 boards such as the JLCLab TaishanPi 1M. It tells the PMIC by
 the HID and uses the RK809's registers (the RK817 map in mainline
 `rk808.h`): `INT_STS0` 0xF8 with `PWRON_FALL`/`PWRON_RISE` in bits 0 and 1,

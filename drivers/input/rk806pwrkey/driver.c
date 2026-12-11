@@ -26,7 +26,7 @@
  * ExitBootServices (Rk806I2cPowerOffDxe); they are set again here because
  * the driver can start after a PMIC that has been reset since.
  *
- * RK809 (RK3566 boards, ACPI\RKCP0819, \_SB.I2C0.PWRK; the RK817 register
+ * RK809 (RK3566 boards, ACPI\RKCP809B, \_SB.I2C0.PWRK; the RK817 register
  * map in rk808.h, rk8xx-core.c rk817_irq_chip and rk817_pre_init_reg):
  *   0xF8 INT_STS0   bit 0 PWRON_FALL, bit 1 PWRON_RISE, as on the RK806
  *   0xF9 INT_MSK0, 0xFA INT_STS1, 0xFB INT_MSK1, 0xFC INT_STS2, 0xFD INT_MSK2
@@ -88,12 +88,12 @@ typedef struct _PK_PMIC {
 static const PK_PMIC PkPmics[] = {
     { "RKCP806B", "RK806", RK806_GPIO_INT_CONFIG, 2,
       { RK806_INT_STS0, RK806_INT_STS1 }, { RK806_INT_MSK0, RK806_INT_MSK1 } },
-    { "RKCP0819", "RK809", RK809_GPIO_INT_CFG, 3,
+    { "RKCP809B", "RK809", RK809_GPIO_INT_CFG, 3,
       { RK809_INT_STS0, RK809_INT_STS1, RK809_INT_STS2 },
       { RK809_INT_MSK0, RK809_INT_MSK1, RK809_INT_MSK2 } },
 };
 
-static const char *const PkPmicHids[] = { "RKCP806B", "RKCP0819" };
+static const char *const PkPmicHids[] = { "RKCP806B", "RKCP809B" };
 
 #define PK_REPORT_ID            1
 
@@ -525,7 +525,7 @@ PkEvtDeviceAdd(
     ctx = PkGetContext(device);
     ctx->Device = device;
 
-    /* Which PMIC: the HID (RKCP806B RK806, RKCP0819 RK809). */
+    /* Which PMIC: the HID (RKCP806B RK806, RKCP809B RK809). */
     {
         WCHAR ids[RK_SOC_HWID_CHARS];
         ULONG chars;
@@ -538,7 +538,7 @@ PkEvtDeviceAdd(
         if (hid < 0) {
             RkSocLogRefusal(WdfDeviceWdmGetDeviceObject(device), STATUS_NOT_SUPPORTED,
                             L"rk806pwrkey: not started: the hardware ID names no PMIC this "
-                            L"driver knows (RKCP806B RK806, RKCP0819 RK809)");
+                            L"driver knows (RKCP806B RK806, RKCP809B RK809)");
             return STATUS_NOT_SUPPORTED;
         }
         ctx->Pmic = &PkPmics[hid];

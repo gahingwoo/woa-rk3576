@@ -9,7 +9,7 @@
 ; press as HID System Control "System Power Down"; vhf.sys, the in-box
 ; Virtual HID Framework, is its lower filter.
 ;
-; Also binds ACPI\RKCP0819, \_SB.I2C0.PWRK, the RK809 on RK3566 boards
+; Also binds ACPI\RKCP809B, \_SB.I2C0.PWRK, the RK809 on RK3566 boards
 ; (JLCLab TaishanPi 1M, edk2-rk356x): the same driver, which tells the PMIC by
 ; its HID and uses the RK809's interrupt registers.
 ;
@@ -43,7 +43,7 @@ rk806pwrkey.sys = 1
 
 [Standard.NTARM64.10.0...16299]
 %PWRK.DeviceDesc% = PWRK_Inst,ACPI\RKCP806B
-%PWRK809.DeviceDesc% = PWRK_Inst,ACPI\RKCP0819
+%PWRK809.DeviceDesc% = PWRK_Inst,ACPI\RKCP809B
 
 [PWRK_Inst.NT]
 CopyFiles = PWRK_CopyFiles
