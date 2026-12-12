@@ -22,28 +22,28 @@ Windows 11 23H2（22631）。板测：在该板上实际跑通。仅 CI：CI 能
 | 功能 | 驱动 | CM5-IO | TaishanPi 3M | ROCK 4D | 备注 |
 |---|---|---|---|---|---|
 | eMMC（系统盘） | dwcsdhc | 板测 | 板测 | 无此硬件 | 32 GB 的 CM5、64 GB 的 TaishanPi 3M；64、128 GB 的 CM5 和 32、128 GB 的 TaishanPi 3M：仅 CI |
-| SD 卡 | dwcmshc | 板测 | 仅 CI | 没试过 | TaishanPi 3M：驱动能启动，没插卡试过 |
+| SD 卡 | dwcmshc | 板测 | 板测 | 没试过 | |
 | NVMe | 系统自带 stornvme | 板测 | 无此硬件 | 板测 | ROCK 4D：系统盘 |
 | USB-A | 系统自带 usbxhci | 板测 | 板测 | 没试过 | |
 | USB-C | 系统自带 usbxhci | 板测 | 板测 | 没试过 | CM5-IO：USB 2.0。TaishanPi 3M：只认上电时已插的设备 |
 | 以太网 | dwc_eqos | 板测 | 板测 | 板测 | |
 | GPIO、I2C、SPI、DMA | rk3xgpio、rk3xi2c、rk3xspi、pl330dma | 板测 | 板测 | 没试过 | 驱动能启动 |
-| 40 针排针供应用使用 | rk3xuart、系统自带 rhproxy | 仅 CI | 仅 CI | 仅 CI | 固件里默认关闭；[40 针排针](docs/pin40.zh-CN.md) |
+| 40 针排针供应用使用 | rk3xuart、系统自带 rhproxy | 板测 | 板测 | 板测 | 固件里默认关闭；[40 针排针](docs/pin40.zh-CN.md) |
 | 显示，帧缓冲 | 系统自带 BasicDisplay | 板测 | 板测 | 板测 | 一个分辨率 |
 | 显示，GPU | [wddm-mali](https://github.com/gahingwoo/wddm-mali) | 板测 | 板测 | 板测 | |
-| 触摸（DSI 屏） | gt9271 | 仅 CI | 板测 | 无此硬件 | |
+| 触摸（DSI 屏） | gt9271 | 板测 | 板测 | 无此硬件 | |
 | 耳机孔、麦克风 | rk3xi2sbus、csaudiork3x、es8323 | 无此硬件 | 板测 | 板测 | ROCK 4D：插拔检测（rk3xsaradc）没试过 |
-| HDMI 音频 | 同上 | 仅 CI | 板测 | 板测 | 配合 wddm-mali |
+| HDMI 音频 | 同上 | 板测 | 板测 | 板测 | 配合 wddm-mali |
 | 蓝牙 | bcm4345bt | 板测 | 板测 | 无 | 不能通话。CM5-IO：射频启动，没试过配对 |
 | Wi-Fi | bcmwlwifi（Windows 11）、bcmwlwdi（Windows 10） | 板测 | 板测 | 无 | 2.4 GHz；5 GHz 连不上某台用 36 信道的路由器。ROCK 4D：它的 AIC8800 没有驱动。[无线](docs/dev/wireless.zh-CN.md) |
 | NPU | [woa-rk3576-npu](https://github.com/gahingwoo/woa-rk3576-npu) | 板测 | 板测 | 板测 | CM5-IO：在 Windows 10 上测试 |
-| 视频解码器（VDPU383） | vdpu383 | 仅 CI | 板测 | 板测 | 只有测试工具，播放器还不能用 |
-| ADC 按键 | [rk3xsaradc](drivers/adc/rk3xsaradc) | 仅 CI | 仅 CI | 仅 CI | TaishanPi 3M：Recovery 键作电源按钮 |
-| 电源键（RK806） | [rk806pwrkey](drivers/input/rk806pwrkey) | 仅 CI | 无此硬件 | 仅 CI | |
-| 板载指示灯 | [rkled](drivers/leds/rkled) | 仅 CI | 仅 CI | 仅 CI | |
-| 硬件看门狗 | 系统自带（固件 WDAT） | 仅 CI | 仅 CI | 仅 CI | 用 [wdthang](tools/wdthang) 测试 |
-| RTC、PMIC、引脚控制器 | [null](drivers/null) | 仅 CI | 板测 | 板测 | 不需要驱动，只给设备起名 |
-| EEPROM | [rkeeprom](drivers/misc/rkeeprom) | 无此硬件 | 无此硬件 | 仅 CI | |
+| 视频解码器（VDPU383） | vdpu383 | 板测 | 板测 | 板测 | 只有测试工具，播放器还不能用 |
+| ADC 按键 | [rk3xsaradc](drivers/adc/rk3xsaradc) | 板测 | 板测 | 板测 | TaishanPi 3M：Recovery 键作电源按钮 |
+| 电源键（RK806） | [rk806pwrkey](drivers/input/rk806pwrkey) | 板测 | 无此硬件 | 板测 | |
+| 板载指示灯 | [rkled](drivers/leds/rkled) | 无此硬件 | 板测 | 板测 | |
+| 硬件看门狗 | 系统自带（固件 WDAT） | 板测 | 板测 | 板测 | 用 [wdthang](tools/wdthang) 测试 |
+| RTC、PMIC、引脚控制器 | [null](drivers/null) | 板测 | 板测 | 板测 | 不需要驱动，只给设备起名 |
+| EEPROM | [rkeeprom](drivers/misc/rkeeprom) | 无此硬件 | 无此硬件 | 板测 | |
 
 每项结果都来自同一块板子。细节见[硬件功能](docs/features.zh-CN.md)。
 

@@ -39,28 +39,28 @@ The ROCK 4D runs Windows from its NVMe drive.
 | Feature | Driver | CM5-IO | TaishanPi 3M | ROCK 4D | Note |
 |---|---|---|---|---|---|
 | eMMC (boot disk) | dwcsdhc | board-tested | board-tested | n/a | 32 GB CM5, 64 GB TaishanPi 3M; 64 and 128 GB CM5, 32 and 128 GB TaishanPi 3M: CI only |
-| SD card | dwcmshc | board-tested | CI only | not tried | TaishanPi 3M: driver starts, no card tried |
+| SD card | dwcmshc | board-tested | board-tested | not tried | |
 | NVMe | inbox stornvme | board-tested | n/a | board-tested | ROCK 4D: the boot disk |
 | USB-A | inbox usbxhci | board-tested | board-tested | not tried | |
 | USB-C | inbox usbxhci | board-tested | board-tested | not tried | CM5-IO: USB 2.0. TaishanPi 3M: device attached at power-on only |
 | Ethernet | dwc_eqos | board-tested | board-tested | board-tested | |
 | GPIO, I2C, SPI, DMA | rk3xgpio, rk3xi2c, rk3xspi, pl330dma | board-tested | board-tested | not tried | drivers start |
-| 40-pin header for apps | rk3xuart, inbox rhproxy | CI only | CI only | CI only | off by default in firmware; [40-pin header](docs/pin40.md) |
+| 40-pin header for apps | rk3xuart, inbox rhproxy | board-tested | board-tested | board-tested | off by default in firmware; [40-pin header](docs/pin40.md) |
 | Display, framebuffer | inbox BasicDisplay | board-tested | board-tested | board-tested | one mode |
 | Display, GPU | [wddm-mali](https://github.com/gahingwoo/wddm-mali) | board-tested | board-tested | board-tested | |
-| Touch (DSI screen) | gt9271 | CI only | board-tested | n/a | |
+| Touch (DSI screen) | gt9271 | board-tested | board-tested | n/a | |
 | Headphone jack, microphone | rk3xi2sbus, csaudiork3x, es8323 | n/a | board-tested | board-tested | ROCK 4D: jack detect (rk3xsaradc) not tried |
-| HDMI audio | the same | CI only | board-tested | board-tested | with wddm-mali |
+| HDMI audio | the same | board-tested | board-tested | board-tested | with wddm-mali |
 | Bluetooth | bcm4345bt | board-tested | board-tested | none | no voice. CM5-IO: radio up, pairing not tried |
 | Wi-Fi | bcmwlwifi (Windows 11), bcmwlwdi (Windows 10) | board-tested | board-tested | none | 2.4 GHz; 5 GHz fails on one router on channel 36. ROCK 4D: no driver for its AIC8800. [wireless](docs/dev/wireless.md) |
 | NPU | [woa-rk3576-npu](https://github.com/gahingwoo/woa-rk3576-npu) | board-tested | board-tested | board-tested | CM5-IO: tested on Windows 10 |
-| Video decoder (VDPU383) | vdpu383 | CI only | board-tested | board-tested | test tool only, no players yet |
-| ADC keys | [rk3xsaradc](drivers/adc/rk3xsaradc) | CI only | CI only | CI only | TaishanPi 3M: Recovery key = power button |
-| Power button (RK806) | [rk806pwrkey](drivers/input/rk806pwrkey) | CI only | n/a | CI only | |
-| Board LEDs | [rkled](drivers/leds/rkled) | CI only | CI only | CI only | |
-| Hardware watchdog | inbox (firmware WDAT) | CI only | CI only | CI only | test with [wdthang](tools/wdthang) |
-| RTC, PMIC, pin controller | [null](drivers/null) | CI only | board-tested | board-tested | no driver needed, only names the devices |
-| EEPROM | [rkeeprom](drivers/misc/rkeeprom) | n/a | n/a | CI only | |
+| Video decoder (VDPU383) | vdpu383 | board-tested | board-tested | board-tested | test tool only, no players yet |
+| ADC keys | [rk3xsaradc](drivers/adc/rk3xsaradc) | board-tested | board-tested | board-tested | TaishanPi 3M: Recovery key = power button |
+| Power button (RK806) | [rk806pwrkey](drivers/input/rk806pwrkey) | board-tested | n/a | board-tested | |
+| Board LEDs | [rkled](drivers/leds/rkled) | n/a | board-tested | board-tested | |
+| Hardware watchdog | inbox (firmware WDAT) | board-tested | board-tested | board-tested | test with [wdthang](tools/wdthang) |
+| RTC, PMIC, pin controller | [null](drivers/null) | board-tested | board-tested | board-tested | no driver needed, only names the devices |
+| EEPROM | [rkeeprom](drivers/misc/rkeeprom) | n/a | n/a | board-tested | |
 
 Each result is from one board. Details: [features](docs/features.md).
 
