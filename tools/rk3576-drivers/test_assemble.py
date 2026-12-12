@@ -35,7 +35,7 @@ RK3576_BOARDS = ('tspi3m', 'cm5io', 'rock4d')
 # its Wi-Fi and Bluetooth (AP6212) and, from 24H2, the USB 2.0 Type-A port.
 TSPI1M = ('dwcsdhc', 'dwcmshc', 'rk3xgpio', 'rk3xi2c', 'pl330dma', 'dwc_eqos', 'dwc_eqos10',
           'rk3xsaradc', 'rk806pwrkey', 'rkled', 'ft5x06', 'gp7101', 'bcm4345bt', 'bcmwlwdi',
-          'bcmwlwifi', 'rk3xi2sbus', 'csaudiork3x', 'rk809codec', 'rk3576-null', 'rkcp0d20-ehci')
+          'bcmwlwifi', 'rk3xi2sbus', 'csaudiork3x', 'rk809codec', 'rk3576-null', 'rkcp0d20-ehci', 'maliwddm')
 
 
 def table_rows():

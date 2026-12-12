@@ -56,6 +56,6 @@ es8323       all            -         woa    Audio: ES8388 codec
 rk809codec   tspi1m         -         woa    Audio: RK809 codec, speaker (TaishanPi 1M)
 rk3576-null  all,tspi1m     -         woa    No-driver devices (RK806, pin controller, RTC, UART2, PCIe DBI), named
 rkcp0d20-ehci tspi1m       -         woa    26100-  USB 2.0 Type-A port of the TaishanPi 1M (EHCI, inbox usbehci, INF only)
-maliwddm     all            -         gpu    GPU (Mali-G52, maliwddm, with the D3D and OpenGL user-mode drivers)
+maliwddm     all,tspi1m     -         gpu    GPU (Mali-G52, maliwddm, with the D3D and OpenGL user-mode drivers; RK3566 Mali-G52 2EE on the TaishanPi 1M)
 malivop      all            -         gpu    Display controller name (VOP2, null driver)
 rknpu        all            -         npu    NPU (rknpu)

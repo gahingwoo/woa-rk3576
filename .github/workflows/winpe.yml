@@ -440,10 +440,12 @@ jobs:
           # drivers.tsv row with tspi1m in its board column, as "dir first
           # last" (the Windows builds it is for). Not the rows the script
           # handles itself: Wi-Fi (bcmwlwifi, bcmwlwdi) and the USB 2.0
-          # Type-A port (rkcp0d20-ehci). It looks for each folder in
+          # Type-A port (rkcp0d20-ehci), and the GPU (maliwddm, from the
+          # driver package after the first boot, as on the RK3576 boards).
+          # It looks for each folder in
           # woa-drivers, woa-drivers-rk3566, then woa-audio.
           $list = 'C:\rk-rk3566\tspi1m-drivers.txt'
-          python -I -c "import sys; sys.path.insert(0, 'tools/rk3576-drivers'); import assemble; skip = ('bcmwlwifi', 'bcmwlwdi', 'rkcp0d20-ehci'); print('\n'.join('%s %d %d' % (r['dir'], r['builds'][0], r['builds'][1]) for r in assemble.read_table('tools/rk3576-drivers/drivers.tsv') if 'tspi1m' in r['default'] and r['dir'] not in skip))" |
+          python -I -c "import sys; sys.path.insert(0, 'tools/rk3576-drivers'); import assemble; skip = ('bcmwlwifi', 'bcmwlwdi', 'rkcp0d20-ehci'); print('\n'.join('%s %d %d' % (r['dir'], r['builds'][0], r['builds'][1]) for r in assemble.read_table('tools/rk3576-drivers/drivers.tsv') if 'tspi1m' in r['default'] and r['dir'] not in skip and r['from'] == 'woa'))" |
             Set-Content $list -Encoding ascii
           if ($LASTEXITCODE) { throw "the tspi1m driver list failed: $LASTEXITCODE" }
           Get-Content $list | Write-Host

@@ -229,13 +229,14 @@ jobs:
           # TaishanPi 1M (RK3566): what deploy-windows.cmd installs there
           # (Ethernet, the 3.1in screen's touch and backlight, speaker audio,
           # the RK809 power key), its AP6212 Wi-Fi and Bluetooth, and from
-          # 24H2 the USB 2.0 Type-A port (rkcp0d20-ehci, INF only: no .sys);
-          # none of the RK3576-only drivers (GPU, VPU, ES8388).
+          # 24H2 the USB 2.0 Type-A port (rkcp0d20-ehci, INF only: no .sys),
+          # the GPU (maliwddm binds the RK3566's RKCP6402 too); none of the
+          # RK3576-only drivers (VOP2 name, VPU, ES8388).
           t1 = sorted(d['dir'] for d in m['drivers'] if 'tspi1m' in d['default'])
           assert t1 == sorted(['dwcsdhc', 'dwcmshc', 'rk3xgpio', 'rk3xi2c', 'pl330dma', 'dwc_eqos', 'dwc_eqos10',
                                'rk3xsaradc', 'rk806pwrkey', 'rkled', 'ft5x06', 'gp7101', 'bcm4345bt',
                                'bcmwlwdi', 'bcmwlwifi', 'rk3xi2sbus', 'csaudiork3x', 'rk809codec',
-                               'rk3576-null', 'rkcp0d20-ehci']), t1
+                               'rk3576-null', 'rkcp0d20-ehci', 'maliwddm']), t1
           # the brightness tool, beside the backlight driver
           assert 'brightness.ps1' in os.listdir('drivers/gp7101'), os.listdir('drivers/gp7101')
           got = sorted(os.listdir('drivers/rkcp0d20-ehci'))
