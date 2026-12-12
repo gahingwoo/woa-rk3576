@@ -28,6 +28,7 @@ struct TxQueueContext
 #endif
     UINT32 descCount;   // A power of 2 between QueueDescriptorMinCount and QueueDescriptorMaxCount.
     UINT16 vlanId;
+    bool vlanInsert;
     UINT8 txPbl;
 
     UINT16 lastMss;     // MSS set by the most recent context descriptor.
@@ -268,7 +269,8 @@ TxQueueAdvance(_In_ NETPACKETQUEUE queue)
                 ? ieee8021Q.PriorityCodePoint : 0u;
             UINT16 const ieee8021QVlan = (ieee8021Q.TxTagging & NetPacketTxIeee8021qActionFlagVlanRequired)
                 ? ieee8021Q.VlanIdentifier : context->vlanId;
-            UINT16 const vlanTag = (ieee8021QPriority << 13) | ieee8021QVlan;
+            // No tag at all when the MAC cannot insert one (RK3566/RK3568).
+            UINT16 const vlanTag = context->vlanInsert ? static_cast<UINT16>((ieee8021QPriority << 13) | ieee8021QVlan) : 0u;
             auto const vlanTagControl = vlanTag != 0 ? TxVlanTagControlInsert : TxVlanTagControlNone;
             auto const contextTagNeeded = vlanTag != 0 && vlanTag != context->lastVlanTag;
 
@@ -736,6 +738,7 @@ TxQueueCreate(
         context->fragmentRing = NetRingCollectionGetFragmentRing(rings);
         context->descCount = QueueDescriptorCount(context->fragmentRing->NumberOfElements);
         context->vlanId = deviceConfig.vlanId;
+        context->vlanInsert = deviceConfig.vlanInsert;
         context->txPbl = deviceConfig.txPbl;
 
         TraceWrite("TxQueueCreate-size", LEVEL_VERBOSE,

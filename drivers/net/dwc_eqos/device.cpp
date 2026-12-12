@@ -1628,6 +1628,7 @@ DevicePrepareHardware(
             : jumboPacketConfiguration);
         context->config.vlanId = static_cast<UINT16>(
             context->feature0.SaVlanIns && vlanIdConfiguration <= 0xFFF ? vlanIdConfiguration : 0u);
+        context->config.vlanInsert = context->feature0.SaVlanIns != 0;
 
         switch (flowControlConfiguration)
         {
@@ -2027,14 +2028,15 @@ DevicePrepareHardware(
             AdapterOffloadSetRxChecksum);
         NetAdapterOffloadSetRxChecksumCapabilities(context->adapter, &rxChecksumCaps);
 
-        if (context->feature0.SaVlanIns)
-        {
-            NET_ADAPTER_OFFLOAD_IEEE8021Q_TAG_CAPABILITIES ieee8021qCaps;
-            NET_ADAPTER_OFFLOAD_IEEE8021Q_TAG_CAPABILITIES_INIT(&ieee8021qCaps,
-                NetAdapterOffloadIeee8021PriorityTaggingFlag |
-                NetAdapterOffloadIeee8021VlanTaggingFlag);
-            NetAdapterOffloadSetIeee8021qTagCapabilities(context->adapter, &ieee8021qCaps);
-        }
+        // Registered even without SAVLANINS: an adapter without it never got
+        // its receive queue created on a TaishanPi 1M (NetAdapterCx tore it
+        // down after the transmit queue, code 43). The transmit path leaves
+        // tags out when the MAC cannot insert them.
+        NET_ADAPTER_OFFLOAD_IEEE8021Q_TAG_CAPABILITIES ieee8021qCaps;
+        NET_ADAPTER_OFFLOAD_IEEE8021Q_TAG_CAPABILITIES_INIT(&ieee8021qCaps,
+            NetAdapterOffloadIeee8021PriorityTaggingFlag |
+            NetAdapterOffloadIeee8021VlanTaggingFlag);
+        NetAdapterOffloadSetIeee8021qTagCapabilities(context->adapter, &ieee8021qCaps);
 
         NET_ADAPTER_OFFLOAD_GSO_CAPABILITIES gsoCaps;
         NET_ADAPTER_OFFLOAD_GSO_CAPABILITIES_INIT(&gsoCaps,

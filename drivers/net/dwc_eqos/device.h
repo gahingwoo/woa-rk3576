@@ -21,6 +21,7 @@ struct DeviceConfig
     bool rxFlowControl; // Adapter configuration (Ndi\params\*FlowControl).
     UINT16 jumboFrame;  // Adapter configuration (Ndi\params\*JumboFrame). 1514..9014.
     UINT16 vlanId;      // Adapter configuration (Ndi\params\*VlanID). 0..4095.
+    bool vlanInsert;    // MAC_HW_Feature0.SAVLANINS: the MAC can insert 802.1Q tags.
 
     UINT16 RxBufferSize() const
     {
