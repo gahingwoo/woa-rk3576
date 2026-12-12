@@ -387,10 +387,10 @@ jobs:
             $stage = [bool]($o | Where-Object { $_ -like 'rkcp0d20-ehci: would stage *ACPI\RKCP0D20*' })
             $skip = [bool]($o | Where-Object { $_ -like 'Skipped rkcp0d20-ehci*' })
             if ($stage -ne $case[1] -or $skip -eq $case[1]) { $o | Out-Host; throw "tspi1m $($case[0]): rkcp0d20-ehci staged $stage, skipped $skip" }
-            foreach ($d in 'maliwddm', 'vdpu383', 'es8323', 'gt9271') {
+            foreach ($d in 'vdpu383', 'es8323', 'gt9271') {
               if ($o | Where-Object { $_ -like "${d}: would stage *" }) { $o | Out-Host; throw "tspi1m $($case[0]): $d planned" }
             }
-            foreach ($d in @(@('ft5x06', 'RKCP5406'), @('gp7101', 'RKCP7101'), @('rk809codec', 'RKCP6809'), @('rk806pwrkey', 'RKCP809B'))) {
+            foreach ($d in @(@('maliwddm', 'RKCP6402'), @('ft5x06', 'RKCP5406'), @('gp7101', 'RKCP7101'), @('rk809codec', 'RKCP6809'), @('rk806pwrkey', 'RKCP809B'))) {
               if (-not ($o | Where-Object { $_ -like "$($d[0]): would stage *ACPI\$($d[1])*" })) { $o | Out-Host; throw "tspi1m $($case[0]): $($d[0]) not planned for ACPI\$($d[1])" }
             }
           }
