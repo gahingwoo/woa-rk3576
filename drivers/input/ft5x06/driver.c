@@ -114,30 +114,39 @@ FtIdentify(
     UCHAR vendor = 0;
     NTSTATUS status;
 
+    /*
+     * Emulations of the FocalTech registers do not all have the model string
+     * or the vendor id: the CST128-A on the TaishanPi 1M 3.1 inch screen
+     * NACKs 0xBB and 0xA8 but answers 0x00, 0xA3 and 0xA6. A NACK on either
+     * is not "nothing there"; the firmware version register decides that.
+     */
     RtlZeroMemory(id, sizeof(id));
     status = FtReadReg(Ctx, FT_REG_IDENT, id, FT_IDENT_LEN);
     if (!NT_SUCCESS(status)) {
-        return status;
+        RtlZeroMemory(id, sizeof(id));
     }
 
-    if (FtStartsWithEp0(&id[1])) {
+    if (NT_SUCCESS(status) && FtStartsWithEp0(&id[1])) {
         Ctx->Version = FtM06;
         FT_LOG("EDT M06 \"%.21s\"", (const char *)&id[1]);
         return STATUS_SUCCESS;
     }
-    if (FtStartsWithEp0(&id[0])) {
+    if (NT_SUCCESS(status) && FtStartsWithEp0(&id[0])) {
         Ctx->Version = FtM12;
         FT_LOG("EDT M12 \"%.21s\"", (const char *)&id[0]);
         return STATUS_SUCCESS;
     }
 
     Ctx->Version = FtGeneric;
-    status = FtReadReg(Ctx, FT_REG_FW_VERSION, fw, sizeof(fw));
-    if (NT_SUCCESS(status)) {
-        status = FtReadReg(Ctx, FT_REG_VENDOR_ID, &vendor, 1);
+    status = FtReadReg(Ctx, FT_REG_FW_VERSION, fw, 1);
+    if (!NT_SUCCESS(status)) {
+        status = FtReadReg(Ctx, FT_REG_CHIP_ID, fw, 1);
     }
     if (!NT_SUCCESS(status)) {
         return status;
+    }
+    if (!NT_SUCCESS(FtReadReg(Ctx, FT_REG_VENDOR_ID, &vendor, 1))) {
+        vendor = 0;
     }
 
     switch (vendor) {

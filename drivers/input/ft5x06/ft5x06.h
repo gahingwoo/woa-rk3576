@@ -37,6 +37,7 @@
 #define FT_REG_DATA             0x00
 #define FT_REG_IDENT            0xBB    /* M06/M12: "EP0..." model string */
 #define FT_REG_FW_VERSION       0xA6
+#define FT_REG_CHIP_ID          0xA3
 #define FT_REG_VENDOR_ID        0xA8
 #define FT_M06_CMD_DATA         0xF9
 
