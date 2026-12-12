@@ -5,10 +5,13 @@ English | [简体中文](tspi1m-windows.zh-CN.md)
 Windows 11 on the TaishanPi 1M (RK3566, 2 GB RAM, 16 GB eMMC), installed to
 the eMMC from a WinPE stick. Not a release yet: this is the board-test path.
 
+![Windows 11 on the TaishanPi 1M: Settings, About](../imgs/tspi1m-win11-about.png)
+
 ## You need
 
-- edk2-rk3576 firmware for the 1M on the eMMC: tspi1m-v2 at c7f973d or
-  later (the touch screen needs it).
+- The 1M UEFI firmware on the eMMC:
+  [quartz64_uefi](https://github.com/gahingwoo/quartz64_uefi/releases)
+  v2.3-tspi1m.2 or later (the touch screen needs it).
 - The WinPE stick from this repository's `winpe.yml` (the `ci` release
   image or a run's `winpe-arm64-22621-img`), with an NTFS or exFAT
   partition for the Windows image.

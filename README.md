@@ -6,11 +6,13 @@ English | [简体中文](README.zh-CN.md)
 [![License: GPL-2.0](https://img.shields.io/badge/license-GPL--2.0-blue.svg)](LICENSE)
 
 Windows on Arm drivers for Rockchip RK3576 boards (ArmSoM CM5-IO, JLCLab (LCKFB)
-TaishanPi 3M, Radxa ROCK 4D), and the WinPE image and scripts that install
+TaishanPi 3M, Radxa ROCK 4D) and the JLCLab (LCKFB) TaishanPi 1M (RK3566), and the WinPE image and scripts that install
 Windows 11 23H2 on the eMMC (NVMe on the ROCK 4D). The firmware comes first:
 [edk2-rk3576](https://github.com/gahingwoo/edk2-rk3576#from-a-new-board-to-windows-or-linux).
 
 ![Windows 11 on the TaishanPi 3M's DSI screen in landscape, reporting 10 touch points](docs/imgs/tspi3m-win11-touch-landscape.png)
+
+![Windows 11 on the JLCLab (LCKFB) TaishanPi 1M (RK3566): Settings, About](docs/imgs/tspi1m-win11-about.png)
 
 ## Install
 

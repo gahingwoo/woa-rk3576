@@ -5,10 +5,13 @@
 在泰山派 1M（RK3566，2 GB 内存，16 GB eMMC）上，从 WinPE U 盘把 Windows 11
 装到 eMMC。尚未发布，这是板测流程。
 
+![泰山派 1M 上的 Windows 11：设置，关于](../imgs/tspi1m-win11-about.png)
+
 ## 需要
 
-- eMMC 上已有 1M 的 edk2-rk3576 固件：tspi1m-v2 的 c7f973d 或更新（触摸屏
-  需要）。
+- eMMC 上已有 1M 的 UEFI 固件：
+  [quartz64_uefi](https://github.com/gahingwoo/quartz64_uefi/releases)
+  v2.3-tspi1m.2 或更新（触摸屏需要）。
 - 本仓库 `winpe.yml` 生成的 WinPE U 盘（`ci` 发布的镜像，或某次运行的
   `winpe-arm64-22621-img`），另有一个 NTFS 或 exFAT 分区放 Windows 镜像。
 - 官方 Windows 11 ARM64 镜像：23H2（22631）和 24H2 及以后都可以（已测
