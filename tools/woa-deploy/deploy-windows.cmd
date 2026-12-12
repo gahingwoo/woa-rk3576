@@ -28,7 +28,8 @@ rem TaishanPi 1M (RK3566, told by its eMMC HID RKCP6D40): an eMMC of 14 GB or
 rem more, the 1M firmware layout (partition 1 at sector 64, 20416 sectors;
 rem partition 2 at sector 20480, 10240 sectors, which holds the UEFI
 rem variables; both kept), Windows 11 24H2 and later allowed (Cortex-A55 is
-rem ARMv8.2), the RK3566 driver set, the USB 2.0 Type-A driver
+rem ARMv8.2), the RK3566 driver set (woa-drivers-rk3566\tspi1m-drivers.txt,
+rem made from drivers.tsv by winpe.yml), the USB 2.0 Type-A driver
 rem (woa-drivers-24h2\rkcp0d20-ehci on 26100 and later, otherwise worproject's
 rem usbehci_nointerlocked if the user put it in woa-drivers-3rdparty; see
 rem ehci-3rdparty.ps1), and a fixed 2 GB page file. Other boards: unchanged.
@@ -45,6 +46,10 @@ rem   deploy-windows.cmd /branch-drivers   RK3566 only: also every package in
 rem                                        woa-drivers-branch (drivers from
 rem                                        branches not merged yet, for a
 rem                                        board test). Off by default.
+rem
+rem "deploy-windows.cmd /drivers3566 <W:> <build> [/branch-drivers]": only the
+rem RK3566 driver step (the list, Wi-Fi, firmware, USB 2.0 Type-A port), into
+rem the Windows at <W:>. add-drivers.cmd runs it.
 rem
 rem "deploy-windows.cmd /sizecheck <bytes> [<min GB>]" only runs the size
 rem decision of step 1 on that byte count, prints GB=<n> and exits 0 when it
@@ -70,6 +75,16 @@ if /i "%~1"=="/extras3566" (
   set BRANCHDRV=
   if /i "%~4"=="/branch-drivers" set BRANCHDRV=1
   call :extras3566 %~2
+  exit /b !errorlevel!
+)
+if /i "%~1"=="/drivers3566" (
+  set STICK=%~d0
+  set DRIVERS=%~d0\woa-drivers
+  if not defined LOG set LOG=%~d0\woa-deploy\add-drivers.log
+  set BNUM=%~3
+  set BRANCHDRV=
+  if /i "%~4"=="/branch-drivers" set BRANCHDRV=1
+  call :drivers3566 %~2
   exit /b !errorlevel!
 )
 set BRANCHDRV=
@@ -277,7 +292,7 @@ echo Adding the RK3576 drivers.
 dism /English /Image:W:\ /Add-Driver /Driver:"%DRIVERS%" /Recurse /ForceUnsigned >> "%LOG%" 2>&1 || goto :faillog
 goto :drvdone
 :drv3566
-call :drivers3566 || goto :faillog
+call :drivers3566 W: || goto :faillog
 :drvdone
 
 echo Writing the boot files.
@@ -382,15 +397,29 @@ echo p1=%P1OFF%/%P1SIZE% >> "%LOG%"
 goto :fwok
 
 :drivers3566
+rem %1 = the target Windows drive (W:). BNUM = its build. Every line of
+rem tspi1m-drivers.txt is "<dir> <first build> <last build>"; a driver whose
+rem builds cover BNUM is added from woa-drivers, woa-drivers-rk3566 or
+rem woa-audio, the first that has its folder.
+set TGT=%~1
+set LIST=%STICK%\woa-drivers-rk3566\tspi1m-drivers.txt
+if not exist "%LIST%" (
+  echo No woa-drivers-rk3566\tspi1m-drivers.txt on this stick: it was not built
+  echo with the RK3566 drivers. Use a newer winpe.yml stick.
+  exit /b 1
+)
 echo Adding the RK3566 drivers.
-for %%n in (dwcsdhc dwcmshc rk3xgpio rk3xi2c rkled rk3xsaradc rk3576-null bcm4345bt) do (
-  if exist "%DRIVERS%\%%n\" (
-    dism /English /Image:W:\ /Add-Driver /Driver:"%DRIVERS%\%%n" /Recurse /ForceUnsigned >> "%LOG%" 2>&1 || exit /b 1
-  ) else (
-    echo   %%n is not on this stick, skipped.
+for /f "usebackq eol=# tokens=1-3" %%a in ("%LIST%") do (
+  if %BNUM% GEQ %%b if %BNUM% LEQ %%c (
+    call :add3566 %%a || exit /b 1
   )
 )
-call :extras3566 W: || exit /b 1
+rem The brightness tool of the 3.1in screen's backlight (gp7101).
+if exist "%STICK%\woa-drivers-rk3566\gp7101\brightness.ps1" (
+  mkdir %TGT%\woa-tools 2>nul
+  copy /y "%STICK%\woa-drivers-rk3566\gp7101\brightness.ps1" %TGT%\woa-tools\ >> "%LOG%" 2>&1 || exit /b 1
+)
+call :extras3566 %TGT% || exit /b 1
 rem The USB 2.0 Type-A port (EHCI, ACPI\RKCP0D20). From 26100 the inbox
 rem usbehci takes NoInterlockedOpOnCommonBuffers and our INF-only package
 rem sets it. Before that it needs worproject's patched usbehci, which we do
@@ -398,7 +427,7 @@ rem not ship: only if the user put it on the stick, and only if they agree.
 if %BNUM% GEQ 26100 (
   if exist "%STICK%\woa-drivers-24h2\rkcp0d20-ehci\rkcp0d20-ehci.inf" (
     echo Adding rkcp0d20-ehci ^(USB 2.0 Type-A port^).
-    dism /English /Image:W:\ /Add-Driver /Driver:"%STICK%\woa-drivers-24h2\rkcp0d20-ehci" /Recurse /ForceUnsigned >> "%LOG%" 2>&1 || exit /b 1
+    dism /English /Image:%TGT%\ /Add-Driver /Driver:"%STICK%\woa-drivers-24h2\rkcp0d20-ehci" /Recurse /ForceUnsigned >> "%LOG%" 2>&1 || exit /b 1
   ) else (
     echo No woa-drivers-24h2\rkcp0d20-ehci on this stick: the USB 2.0 Type-A
     echo port will have no driver.
@@ -423,7 +452,20 @@ if /i "%YN%"=="n" (
   exit /b 0
 )
 echo ehci=%EHCI% >> "%LOG%"
-dism /English /Image:W:\ /Add-Driver /Driver:"%EHCI%" /ForceUnsigned >> "%LOG%" 2>&1 || exit /b 1
+dism /English /Image:%TGT%\ /Add-Driver /Driver:"%EHCI%" /ForceUnsigned >> "%LOG%" 2>&1 || exit /b 1
+exit /b 0
+
+:add3566
+rem %1 = a driver folder name, TGT = the target drive.
+for %%r in (woa-drivers woa-drivers-rk3566 woa-audio) do (
+  if exist "%STICK%\%%r\%~1\" (
+    echo   %~1
+    echo driver %%r\%~1 >> "%LOG%"
+    dism /English /Image:%TGT%\ /Add-Driver /Driver:"%STICK%\%%r\%~1" /Recurse /ForceUnsigned >> "%LOG%" 2>&1 || exit /b 1
+    exit /b 0
+  )
+)
+echo   %~1 is not on this stick, skipped.
 exit /b 0
 
 :extras3566

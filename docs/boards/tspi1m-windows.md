@@ -7,13 +7,17 @@ the eMMC from a WinPE stick. Not a release yet: this is the board-test path.
 
 ## You need
 
-- edk2-rk3576 firmware for the 1M on the eMMC.
+- edk2-rk3576 firmware for the 1M on the eMMC: tspi1m-v2 at c7f973d or
+  later (the touch screen needs it).
 - The WinPE stick from this repository's `winpe.yml` (the `ci` release
   image or a run's `winpe-arm64-22621-img`), with an NTFS or exFAT
   partition for the Windows image.
-- An official Windows 11 ARM64 image (24H2 or later; the current download
-  is 26H2, the same 26100 core). Third-party stripped images are not
-  supported: WindowsSimplify 26120 loops in OOBE (msoobe 0x80070005).
+- An official Windows 11 ARM64 image: 23H2 (22631) or 24H2 and later both
+  work (22631 IoT Enterprise is tested). On 23H2 the USB-A port needs
+  worproject's usbehci_nointerlocked: put it on the stick with
+  `tools/woa-deploy/ehci-3rdparty.sh` and the deploy offers it. Third-party
+  stripped images are not supported: WindowsSimplify 26120 loops in OOBE
+  (msoobe 0x80070005).
 - A heatsink on the SoC.
 
 ## Before you start: CPU clock
@@ -44,34 +48,26 @@ Without step 2, after the first boot, as administrator:
 
 ## What is installed
 
-eMMC, SD, GPIO, I2C, LEDs, ADC keys, Wi-Fi (2.4 GHz) and Bluetooth (with the
-firmware), the USB 2.0 Type-A port on 24H2 and later. Wi-Fi and Bluetooth
-have not run on this board under Windows yet.
+eMMC, SD, GPIO, I2C, LEDs, ADC keys, Ethernet, the 3.1in screen's touch and
+backlight, speaker audio, the power key (press: display off and on), Wi-Fi
+(2.4 GHz) and Bluetooth (with the firmware), the USB 2.0 Type-A port.
+
+Brightness, as administrator:
+`powershell -ExecutionPolicy Bypass -File C:\woa-tools\brightness.ps1 -Percent 40`
 
 ## Known limits
 
-- USB: only high-speed devices work on the onboard USB-A port (OHCI has no
-  Windows driver). Plug keyboards and mice through a USB 2.0 hub.
-- Display: Microsoft Basic Display only, no GPU driver yet. No screen
-  rotation.
+- USB-A: only high-speed devices. Plug keyboards and mice through a USB 2.0
+  hub or into the expansion board's ports.
+- Windows disconnects Wi-Fi while Ethernet is connected (its default). To
+  keep both, as administrator:
+  `reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\WcmSvc\GroupPolicy /v fMinimizeConnections /t REG_DWORD /d 0 /f`
+- Touch cannot wake the screen once it is off (Windows design). Set
+  **Turn off display** to **Never**.
+- Display: Microsoft Basic Display only, no GPU driver. No screen rotation.
 - No CPU frequency scaling (see above).
-- Ethernet, power key, touch screen, backlight and audio are on branches,
-  not on `main` yet (see the maintainer notes).
 
 ## Maintainer notes
-
-### Branch drivers on one stick
-
-To test the unmerged drivers (rk3566-eqos, rk809-pwrkey,
-tspi1m-touch-backlight, tspi1m-audio):
-
-    gh workflow run winpe.yml -R gahingwoo/woa-rockchip --ref main -f branch_drivers=true
-
-The stick from that run has `woa-drivers-branch` (test-signed,
-`BRANCHES.txt` names the commits). Deploy with
-`deploy-windows.cmd /branch-drivers`, or add them to an installed Windows
-from WinPE with `add-drivers.cmd /branch-drivers`. Without the switch they
-are never added.
 
 ### Driver package
 

@@ -12,13 +12,14 @@ on:
         type: boolean
         default: false
       branch_drivers:
-        description: 'TaishanPi 1M board test: also build the unmerged branch drivers into woa-drivers-branch (deploy-windows.cmd /branch-drivers)'
+        description: 'TaishanPi 1M board test: also build the unmerged branch drivers listed in winpe.yml into woa-drivers-branch (deploy-windows.cmd /branch-drivers)'
         type: boolean
         default: false
   push:
     paths:
       - 'tools/woa-debug/**'
       - 'tools/woa-deploy/**'
+      - 'tools/rk3576-drivers/drivers.tsv'
       - '.github/workflows/winpe.yml'
       - 'drivers/bluetooth/**'
       - 'drivers/usb/**'
@@ -335,16 +336,14 @@ jobs:
           # branches not merged yet, each built from its branch tip and
           # test-signed here, into woa-drivers-branch (BRANCHES.txt names the
           # commits). deploy-windows.cmd adds them only with /branch-drivers.
-          if ('${{ github.event_name == 'workflow_dispatch' && inputs.branch_drivers }}' -eq 'true') {
+          # Sln: folders of build\RockchipDrivers.sln's output; Proj: projects.
+          # Example: @{ Branch = 'tspi1m-audio'; Sln = @('rk3xi2sbus'); Proj = @('drivers\audio\codecs\rk809\rk809codec.vcxproj') }
+          $sets = @()
+          if ('${{ github.event_name == 'workflow_dispatch' && inputs.branch_drivers }}' -eq 'true' -and -not $sets) {
+            Write-Host 'branch_drivers: no branch is listed in winpe.yml, nothing to build'
+          } elseif ('${{ github.event_name == 'workflow_dispatch' && inputs.branch_drivers }}' -eq 'true') {
             $br = 'C:\rk-branch'
             New-Item -ItemType Directory -Force -Path $br | Out-Null
-            # Sln: folders of build\RockchipDrivers.sln's output; Proj: projects
-            $sets = @(
-              @{ Branch = 'rk3566-eqos';            Sln = @('dwc_eqos'); Proj = @() },
-              @{ Branch = 'rk809-pwrkey';           Sln = @(); Proj = @('drivers\input\rk806pwrkey\rk806pwrkey.vcxproj') },
-              @{ Branch = 'tspi1m-touch-backlight'; Sln = @(); Proj = @('drivers\input\ft5x06\ft5x06.vcxproj', 'drivers\video\gp7101\gp7101.vcxproj') },
-              @{ Branch = 'tspi1m-audio';           Sln = @('rk3xi2sbus', 'csaudiork3x', 'pl330dma'); Proj = @('drivers\audio\codecs\rk809\rk809codec.vcxproj') }
-            )
             foreach ($s in $sets) {
               $wt = "C:\wt\$($s.Branch)"
               git fetch --depth 1 origin $s.Branch
@@ -391,6 +390,69 @@ jobs:
 
           Get-ChildItem $env:DRIVER_STAGE, $env:AUDIO_STAGE -Recurse -File |
             Select-Object FullName, Length | Format-Table -AutoSize | Out-String | Write-Host
+
+      - name: TaishanPi 1M drivers (woa-drivers-rk3566)
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.drivers }}
+        shell: pwsh
+        run: |
+          # After the step above, which filled DRIVER_STAGE and AUDIO_STAGE
+          # and left the test-signing certificate in C:\rk-test.pfx.
+          $kits = 'C:\Program Files (x86)\Windows Kits\10'
+          $st   = Join-Path $kits "bin\$env:WDK_VERSION\x86\signtool.exe"
+          $i2c  = Join-Path $kits "bin\$env:WDK_VERSION\x86\inf2cat.exe"
+          $pfx = 'C:\rk-test.pfx'
+          $pfxPw = 'rk3576-test'
+          # TaishanPi 1M drivers that no RK3576 board takes: Ethernet for
+          # Windows 10 (dwc_eqos10), the 3.1in screen's touch (ft5x06) and
+          # backlight (gp7101, with brightness.ps1), the RK809 codec. Also in
+          # woa-drivers-rk3566, after DRIVER_STAGE was filled, so neither
+          # this image nor an RK3576 deploy takes them.
+          foreach ($pj in 'drivers\net\dwc_eqos10\dwc_eqos10.vcxproj', 'drivers\input\ft5x06\ft5x06.vcxproj',
+                          'drivers\video\gp7101\gp7101.vcxproj', 'drivers\audio\codecs\rk809\rk809codec.vcxproj') {
+            $n = [IO.Path]::GetFileNameWithoutExtension($pj)
+            msbuild $pj /p:Configuration=Release /p:Platform=ARM64 `
+                    /p:WindowsTargetPlatformVersion=$env:WDK_VERSION /p:SignMode=Off /m /nologo /v:minimal
+            if ($LASTEXITCODE -ne 0) { throw "msbuild failed for $n" }
+            $out = "C:\rk-rk3566\$n"
+            New-Item -ItemType Directory -Force -Path $out | Out-Null
+            Get-ChildItem (Join-Path (Split-Path $pj) 'ARM64\Release') -Recurse -File -Include *.sys,*.inf |
+              Where-Object { $_.FullName -notmatch '\\obj\\' } | Copy-Item -Destination $out -Force
+            if (-not (Test-Path "$out\$n.inf")) { throw "no $n.inf from $pj" }
+            if (-not (Get-ChildItem $out -Filter *.sys)) { throw "no .sys from $pj" }
+            & $i2c /driver:"$out" /os:10_RS3_ARM64
+            if ($LASTEXITCODE) { throw "inf2cat failed for ${n}: $LASTEXITCODE" }
+            & $st sign /fd sha256 /f $pfx /p $pfxPw (Get-ChildItem $out -Include *.cat,*.sys -Recurse | Select-Object -ExpandProperty FullName)
+            if ($LASTEXITCODE) { throw "signtool failed for ${n}: $LASTEXITCODE" }
+          }
+          Copy-Item tools\gp7101\brightness.ps1 C:\rk-rk3566\gp7101 -Force
+          # The no-driver devices (INF only), named in Device Manager, with
+          # DriverVer stamped as build-woa.ps1 does.
+          $nul = 'C:\rk-rk3566\rk3576-null'
+          New-Item -ItemType Directory -Force -Path $nul | Out-Null
+          $dv = 'DriverVer   = {0},1.0.{1}.0' -f (Get-Date -Format 'MM/dd/yyyy'), ${{ github.run_number }}
+          (Get-Content drivers\null\rk3576-null.inf) -replace '^DriverVer\s*=.*$', $dv | Set-Content -Encoding ascii "$nul\rk3576-null.inf"
+          & $i2c /driver:"$nul" /os:10_RS3_ARM64,10_RS4_ARM64,10_RS5_ARM64,10_19H1_ARM64,10_VB_ARM64,10_CO_ARM64,10_NI_ARM64
+          if ($LASTEXITCODE) { throw "inf2cat failed for rk3576-null: $LASTEXITCODE" }
+          & $st sign /fd sha256 /f $pfx /p $pfxPw "$nul\rk3576-null.cat"
+          if ($LASTEXITCODE) { throw "signtool failed for rk3576-null: $LASTEXITCODE" }
+
+          # What deploy-windows.cmd installs on the TaishanPi 1M: every
+          # drivers.tsv row with tspi1m in its board column, as "dir first
+          # last" (the Windows builds it is for). Not the rows the script
+          # handles itself: Wi-Fi (bcmwlwifi, bcmwlwdi) and the USB 2.0
+          # Type-A port (rkcp0d20-ehci). It looks for each folder in
+          # woa-drivers, woa-drivers-rk3566, then woa-audio.
+          $list = 'C:\rk-rk3566\tspi1m-drivers.txt'
+          python -I -c "import sys; sys.path.insert(0, 'tools/rk3576-drivers'); import assemble; skip = ('bcmwlwifi', 'bcmwlwdi', 'rkcp0d20-ehci'); print('\n'.join('%s %d %d' % (r['dir'], r['builds'][0], r['builds'][1]) for r in assemble.read_table('tools/rk3576-drivers/drivers.tsv') if 'tspi1m' in r['default'] and r['dir'] not in skip))" |
+            Set-Content $list -Encoding ascii
+          if ($LASTEXITCODE) { throw "the tspi1m driver list failed: $LASTEXITCODE" }
+          Get-Content $list | Write-Host
+          foreach ($l in Get-Content $list) {
+            $n = ($l -split ' ')[0]
+            if (-not (Test-Path "$env:DRIVER_STAGE\$n", "C:\rk-rk3566\$n", "$env:AUDIO_STAGE\$n" | Where-Object { $_ } | Select-Object -First 1)) {
+              throw "tspi1m-drivers.txt names $n, which is on no media folder"
+            }
+          }
 
       - name: Download the WinPE add-on payload
         shell: pwsh

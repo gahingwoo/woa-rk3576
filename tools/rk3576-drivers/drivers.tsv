@@ -34,23 +34,26 @@ dwcmshc      all,tspi1m     -         woa    SD card and SDIO (dwcmshc)
 rk3xnvme     cm5io,rock4d   -         woa    19041-21999  NVMe for Windows 10 (rk3xnvme; Windows 11 keeps stornvme)
 rk3xgpio     all,tspi1m     -         woa    GPIO
 rk3xi2c      all,tspi1m     -         woa    I2C
-pl330dma     all            -         woa    DMA (PL330)
-dwc_eqos     all            -         woa    win11  Ethernet (GMAC)
-dwc_eqos10   all            -         woa    win10:dwc_eqos  Ethernet (GMAC), NetAdapterCx 2.0 build for Windows 10
+pl330dma     all,tspi1m     -         woa    DMA (PL330)
+dwc_eqos     all,tspi1m     -         woa    win11  Ethernet (GMAC)
+dwc_eqos10   all,tspi1m     -         woa    win10:dwc_eqos  Ethernet (GMAC), NetAdapterCx 2.0 build for Windows 10
 rk3xspi      all            -         woa    SPI
 vdpu383      all            -         woa    Video decoder (VDPU383)
 rk3xsaradc   all,tspi1m     -         woa    ADC keys and headphone detect (SARADC)
 rk3xuart     all            -         woa    40-pin UART
-rk806pwrkey  cm5io,rock4d   -         woa    Power button (RK806)
+rk806pwrkey  cm5io,rock4d,tspi1m -    woa    Power button (RK806; RK809 on the TaishanPi 1M)
 rkled        all,tspi1m     -         woa    Board LEDs
 rkeeprom     rock4d         -         woa    HAT EEPROM (ROCK 4D)
 gt9271       tspi3m         -         woa    Touch screen (GT9271)
+ft5x06       tspi1m         -         woa    Touch screen of the TaishanPi 1M 3.1in screen (FT5x06)
+gp7101       tspi1m         -         woa    Backlight of the TaishanPi 1M 3.1in screen (GP7101, brightness.ps1)
 bcm4345bt    tspi3m,cm5io,tspi1m -    woa    Bluetooth (TaishanPi 3M BCM4345C5, CM5-IO BCM4362A2, TaishanPi 1M BCM43430A1)
 bcmwlwdi     tspi3m,cm5io,tspi1m -    woa    19041-21999:bcmwlwifi  Wi-Fi for Windows 10 (BCM43456/BCM43752/BCM43430 SDIO, WDI)
 bcmwlwifi    tspi3m,cm5io,tspi1m -    woa    22000-  Wi-Fi for Windows 11 (BCM43456/BCM43752/BCM43430 SDIO, WiFiCx)
-rk3xi2sbus   all            -         woa    Audio: SAI bus
-csaudiork3x  all            -         woa    Audio: HDMI and codec endpoints
+rk3xi2sbus   all,tspi1m     -         woa    Audio: SAI bus (I2S/TDM on the TaishanPi 1M)
+csaudiork3x  all,tspi1m     -         woa    Audio: HDMI and codec endpoints
 es8323       all            -         woa    Audio: ES8388 codec
+rk809codec   tspi1m         -         woa    Audio: RK809 codec, speaker (TaishanPi 1M)
 rk3576-null  all,tspi1m     -         woa    No-driver devices (RK806, pin controller, RTC, UART2, PCIe DBI), named
 rkcp0d20-ehci tspi1m       -         woa    26100-  USB 2.0 Type-A port of the TaishanPi 1M (EHCI, inbox usbehci, INF only)
 maliwddm     all            -         gpu    GPU (Mali-G52, maliwddm, with the D3D and OpenGL user-mode drivers)

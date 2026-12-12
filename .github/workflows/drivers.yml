@@ -175,6 +175,7 @@ jobs:
             --script drivers/net/bcmwlsdio/install-firmware.ps1 \
             --driver-file bcmwlwdi=drivers/net/bcmwlsdio/install-firmware.ps1 \
             --driver-file bcmwlwifi=drivers/net/bcmwlsdio/install-firmware.ps1 \
+            --driver-file gp7101=tools/gp7101/brightness.ps1 \
             --readme tools/rk3576-drivers/README.md \
             --readme tools/rk3576-drivers/README.zh-CN.md \
             --woa in/woa --gpu "$gpuin" --npu in/npu/rknpu-windows-arm64.zip \
@@ -225,12 +226,18 @@ jobs:
                   assert ('bcmwlwifi' in want) == (wifi and not osk), (b, osk, 'bcmwlwifi')
               by = [l.split('\t')[0] for l in open(f'boards/{b}-builds.txt') if l.strip()]
               assert by == [d['dir'] for d in m['drivers'] if b in d['default']], (b, by)
-          # TaishanPi 1M (RK3566): what deploy-windows.cmd installs there, its
-          # AP6212 Wi-Fi and Bluetooth, and from 24H2 the USB 2.0 Type-A port
-          # (rkcp0d20-ehci, INF only: no .sys); none of the RK3576 drivers.
+          # TaishanPi 1M (RK3566): what deploy-windows.cmd installs there
+          # (Ethernet, the 3.1in screen's touch and backlight, speaker audio,
+          # the RK809 power key), its AP6212 Wi-Fi and Bluetooth, and from
+          # 24H2 the USB 2.0 Type-A port (rkcp0d20-ehci, INF only: no .sys);
+          # none of the RK3576-only drivers (GPU, VPU, ES8388).
           t1 = sorted(d['dir'] for d in m['drivers'] if 'tspi1m' in d['default'])
-          assert t1 == sorted(['dwcsdhc', 'dwcmshc', 'rk3xgpio', 'rk3xi2c', 'rk3xsaradc', 'rkled', 'bcm4345bt',
-                               'bcmwlwdi', 'bcmwlwifi', 'rk3576-null', 'rkcp0d20-ehci']), t1
+          assert t1 == sorted(['dwcsdhc', 'dwcmshc', 'rk3xgpio', 'rk3xi2c', 'pl330dma', 'dwc_eqos', 'dwc_eqos10',
+                               'rk3xsaradc', 'rk806pwrkey', 'rkled', 'ft5x06', 'gp7101', 'bcm4345bt',
+                               'bcmwlwdi', 'bcmwlwifi', 'rk3xi2sbus', 'csaudiork3x', 'rk809codec',
+                               'rk3576-null', 'rkcp0d20-ehci']), t1
+          # the brightness tool, beside the backlight driver
+          assert 'brightness.ps1' in os.listdir('drivers/gp7101'), os.listdir('drivers/gp7101')
           got = sorted(os.listdir('drivers/rkcp0d20-ehci'))
           assert got == ['rkcp0d20-ehci.cat', 'rkcp0d20-ehci.inf'], got
           m_ehci = [d for d in m['drivers'] if d['dir'] == 'rkcp0d20-ehci'][0]
@@ -371,15 +378,19 @@ jobs:
             if ($fw.Count -ne 1 -or $fw[0] -notlike "$($case[2]): would run install-firmware.ps1 -Chip 43456 *") { $o | Out-Host; throw "$($case[0]) $($case[1]): firmware steps: $fw" }
           }
           # TaishanPi 1M USB 2.0 Type-A port: rkcp0d20-ehci from 24H2 (26100),
-          # named as skipped before it; no RK3576 driver on that board.
+          # named as skipped before it. Its touch, backlight, codec and power
+          # key are planned; no RK3576-only driver on that board.
           foreach ($case in @(@(26100, $true), @(22631, $false))) {
             $o = & powershell -NoProfile -ExecutionPolicy Bypass -File pkg\rk3576-drivers\install-online.ps1 -Board tspi1m -Plan -Build $case[0]
             if ($LASTEXITCODE -ne 0) { $o | Out-Host; throw "tspi1m plan for $($case[0]): exit $LASTEXITCODE" }
             $stage = [bool]($o | Where-Object { $_ -like 'rkcp0d20-ehci: would stage *ACPI\RKCP0D20*' })
             $skip = [bool]($o | Where-Object { $_ -like 'Skipped rkcp0d20-ehci*' })
             if ($stage -ne $case[1] -or $skip -eq $case[1]) { $o | Out-Host; throw "tspi1m $($case[0]): rkcp0d20-ehci staged $stage, skipped $skip" }
-            foreach ($d in 'maliwddm', 'vdpu383', 'dwc_eqos', 'rk3xi2sbus') {
+            foreach ($d in 'maliwddm', 'vdpu383', 'es8323', 'gt9271') {
               if ($o | Where-Object { $_ -like "${d}: would stage *" }) { $o | Out-Host; throw "tspi1m $($case[0]): $d planned" }
+            }
+            foreach ($d in @(@('ft5x06', 'RKCP5406'), @('gp7101', 'RKCP7101'), @('rk809codec', 'RKCP6809'), @('rk806pwrkey', 'RKCP809B'))) {
+              if (-not ($o | Where-Object { $_ -like "$($d[0]): would stage *ACPI\$($d[1])*" })) { $o | Out-Host; throw "tspi1m $($case[0]): $($d[0]) not planned for ACPI\$($d[1])" }
             }
           }
           $o = & powershell -NoProfile -ExecutionPolicy Bypass -File pkg\rk3576-drivers\install-online.ps1 -Board nosuch -Plan

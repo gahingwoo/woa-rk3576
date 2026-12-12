@@ -7,11 +7,14 @@
 
 ## 需要
 
-- eMMC 上已有 1M 的 edk2-rk3576 固件。
+- eMMC 上已有 1M 的 edk2-rk3576 固件：tspi1m-v2 的 c7f973d 或更新（触摸屏
+  需要）。
 - 本仓库 `winpe.yml` 生成的 WinPE U 盘（`ci` 发布的镜像，或某次运行的
   `winpe-arm64-22621-img`），另有一个 NTFS 或 exFAT 分区放 Windows 镜像。
-- 官方 Windows 11 ARM64 镜像（24H2 或更新；目前官网提供的是 26H2，与
-  24H2 同为 26100 内核）。不支持第三方精简镜像：WindowsSimplify 26120 会在
+- 官方 Windows 11 ARM64 镜像：23H2（22631）和 24H2 及以后都可以（已测
+  22631 IoT 企业版）。23H2 上 USB-A 口需要 worproject 的
+  usbehci_nointerlocked：用 `tools/woa-deploy/ehci-3rdparty.sh` 放到 U 盘上，
+  部署时会询问是否安装。不支持第三方精简镜像：WindowsSimplify 26120 会在
   OOBE 循环（msoobe 0x80070005）。
 - SoC 上装散热片。
 
@@ -39,30 +42,25 @@ Windows 在这块板上没有 CPU 调频。固件默认 1.99 GHz，不装散热�
 
 ## 会安装的驱动
 
-eMMC、SD、GPIO、I2C、LED、ADC 按键、Wi-Fi（2.4 GHz）和蓝牙（需固件）、
-24H2 及以后的 USB 2.0 Type-A 口。Wi-Fi 和蓝牙尚未在这块板的 Windows 上跑过。
+eMMC、SD、GPIO、I2C、LED、ADC 按键、以太网、3.1 寸屏的触摸和背光、扬声器
+音频、电源键（按一下关屏、再按亮屏）、Wi-Fi（2.4 GHz）和蓝牙（需固件）、
+USB 2.0 Type-A 口。
+
+调亮度（管理员）：
+`powershell -ExecutionPolicy Bypass -File C:\woa-tools\brightness.ps1 -Percent 40`
 
 ## 已知限制
 
-- USB：板载 USB-A 口只能用高速设备（OHCI 没有 Windows 驱动）。键盘鼠标请
-  经 USB 2.0 集线器连接。
-- 显示：只有 Microsoft 基本显示驱动，暂无 GPU 驱动。不能旋转屏幕。
+- USB-A：只能用高速设备。键盘鼠标请经 USB 2.0 集线器连接，或插在扩展板的
+  USB 口上。
+- 以太网连接时 Windows 会断开 Wi-Fi（默认策略）。要两者同时保持，以管理员
+  身份运行：
+  `reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\WcmSvc\GroupPolicy /v fMinimizeConnections /t REG_DWORD /d 0 /f`
+- 屏幕关闭后触摸无法唤醒（Windows 的设计）。把**关闭显示器**设为**从不**。
+- 显示：只有 Microsoft 基本显示驱动，没有 GPU 驱动。不能旋转屏幕。
 - 没有 CPU 调频（见上）。
-- 以太网、电源键、触摸屏、背光和音频在分支上，还没进 `main`（见维护说明）。
 
 ## 维护说明
-
-### 一个 U 盘测试分支驱动
-
-测试未合并的驱动（rk3566-eqos、rk809-pwrkey、tspi1m-touch-backlight、
-tspi1m-audio）：
-
-    gh workflow run winpe.yml -R gahingwoo/woa-rockchip --ref main -f branch_drivers=true
-
-这次运行生成的 U 盘带 `woa-drivers-branch`（测试签名，`BRANCHES.txt` 记录
-提交）。用 `deploy-windows.cmd /branch-drivers` 部署，或在 WinPE 中用
-`add-drivers.cmd /branch-drivers` 加到已装好的 Windows。不加开关时永远不会
-安装它们。
 
 ### 驱动包
 

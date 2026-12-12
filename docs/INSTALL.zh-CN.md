@@ -99,7 +99,7 @@ Windows 会完成初始设置（不联网也能完成），进入桌面，右下
 
 ### JLCLab (LCKFB) TaishanPi 1M (RK3566)
 
-还没有板测。分步说明（CPU 频率设置、Wi-Fi 固件、用哪个镜像）：[boards/tspi1m-windows.zh-CN.md](boards/tspi1m-windows.zh-CN.md)。
+已在 Windows 11 23H2（22631）上板测。分步说明（CPU 频率设置、Wi-Fi 固件、用哪个镜像）：[boards/tspi1m-windows.zh-CN.md](boards/tspi1m-windows.zh-CN.md)。
 
 - eMMC 为 16 GB。脚本保留两个固件分区，其余给 Windows。这块板允许 Windows 11 24H2（26100）及更新版本。
 - 脚本找不到空闲空间时，说明 eMMC 的 GPT 仍止于 16 MiB：在 Linux 下对 eMMC 运行 `sgdisk -e` 后重试。

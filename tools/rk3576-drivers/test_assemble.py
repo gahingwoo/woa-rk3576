@@ -33,8 +33,9 @@ EVERY_BOARD = ('dwcsdhc', 'dwcmshc', 'dwc_eqos', 'maliwddm', 'vdpu383',
 RK3576_BOARDS = ('tspi3m', 'cm5io', 'rock4d')
 # The TaishanPi 1M (RK3566): what deploy-windows.cmd installs there, plus
 # its Wi-Fi and Bluetooth (AP6212) and, from 24H2, the USB 2.0 Type-A port.
-TSPI1M = ('dwcsdhc', 'dwcmshc', 'rk3xgpio', 'rk3xi2c', 'rk3xsaradc', 'rkled',
-          'bcm4345bt', 'bcmwlwdi', 'bcmwlwifi', 'rk3576-null', 'rkcp0d20-ehci')
+TSPI1M = ('dwcsdhc', 'dwcmshc', 'rk3xgpio', 'rk3xi2c', 'pl330dma', 'dwc_eqos', 'dwc_eqos10',
+          'rk3xsaradc', 'rk806pwrkey', 'rkled', 'ft5x06', 'gp7101', 'bcm4345bt', 'bcmwlwdi',
+          'bcmwlwifi', 'rk3xi2sbus', 'csaudiork3x', 'rk809codec', 'rk3576-null', 'rkcp0d20-ehci')
 
 
 def table_rows():
