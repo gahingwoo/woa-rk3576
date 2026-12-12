@@ -1065,14 +1065,16 @@ AdapterSetReceiveFilter(
     }
     else
     {
-        filter.PassAllMulticast = 0 != (flags & NetPacketFilterFlagAllMulticast);
+        auto const macAddrCount = context->feature0.MacAddrCount;
+        auto const mcastSlots = macAddrCount > 1 ? macAddrCount - 1u : 0u;
+        filter.PassAllMulticast = 0 != (flags & NetPacketFilterFlagAllMulticast)
+            || mcastCount > mcastSlots;
         filter.DisableBroadcast = 0 == (flags & NetPacketFilterFlagBroadcast);
 
         SetOneMacAddress(context->regs, 0, context->currentMacAddress,
             0 != (flags & NetPacketFilterFlagDirected)); // Address[0] can't really be disabled...
 
         // Could use hash-based filtering for additional mcast support, but this seems okay.
-        auto const macAddrCount = context->feature0.MacAddrCount;
         for (unsigned i = 1; i < macAddrCount; i += 1)
         {
             static constexpr UINT8 zero[ETHERNET_LENGTH_OF_ADDRESS] = {};
@@ -1143,6 +1145,10 @@ AdapterOffloadSetGso(
 }
 
 #endif // DWC_EQOS_NETCX20
+
+// Multicast list size offered to NetAdapterCx; entries beyond the MAC's
+// address registers are covered by passing all multicast.
+static constexpr ULONG MulticastListMaximum = 32;
 
 static EVT_WDF_DEVICE_D0_ENTRY DeviceD0Entry;
 static NTSTATUS
@@ -1998,13 +2004,15 @@ DevicePrepareHardware(
         // Note: If we don't claim support for everything, tcpip does not reliably bind.
         NET_ADAPTER_RECEIVE_FILTER_CAPABILITIES rxFilterCaps;
         NET_ADAPTER_RECEIVE_FILTER_CAPABILITIES_INIT(&rxFilterCaps, AdapterSetReceiveFilter);
-        rxFilterCaps.MaximumMulticastAddresses =
-            context->feature0.MacAddrCount > 1
-            ? context->feature0.MacAddrCount - 1
-            : 0;
+        // Multicast is always offered: tcpip sets Directed | Multicast |
+        // Broadcast and does not bind when that is refused. A MAC with no
+        // spare address registers (RK3566/RK3568 GMAC: MacAddrCount 0) or a
+        // list longer than its registers passes all multicast instead
+        // (AdapterSetReceiveFilter).
+        rxFilterCaps.MaximumMulticastAddresses = MulticastListMaximum;
         rxFilterCaps.SupportedPacketFilters =
             NetPacketFilterFlagDirected |
-            (rxFilterCaps.MaximumMulticastAddresses ? NetPacketFilterFlagMulticast : NET_PACKET_FILTER_FLAGS()) |
+            NetPacketFilterFlagMulticast |
             NetPacketFilterFlagAllMulticast |
             NetPacketFilterFlagBroadcast |
             NetPacketFilterFlagPromiscuous;
